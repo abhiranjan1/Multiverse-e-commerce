@@ -1,8 +1,11 @@
 import { Request, Response, NextFunction } from "express";
+import { ParamsDictionary } from "express-serve-static-core";
+import { ParsedQs } from "qs";
 import { verifyToken } from "../lib/jwt";
 import { UserRole } from "../../../shared/types";
 
-export interface AuthedRequest extends Request {
+export interface AuthedRequest
+  extends Request<ParamsDictionary, any, any, ParsedQs, Record<string, any>> {
   user?: { id: string; role: UserRole };
 }
 
