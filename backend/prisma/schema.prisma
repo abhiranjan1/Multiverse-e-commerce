@@ -46,13 +46,11 @@ model Vendor {
   staff          VendorStaff[]
 }
 
-/**
- * Links a `vendor_staff` user to the one vendor they work for. Without this
- * table, `vendor_staff` was a role that existed in name only — there was no
- * way to tell which vendor a staff account belonged to, so the ownership
- * check in lib/authz.ts could never pass for one. A user can staff more
- * than one vendor (hence a join table, not a single column on User).
- */
+// Links a `vendor_staff` user to the one vendor they work for. Without this
+// table, `vendor_staff` was a role that existed in name only - there was no
+// way to tell which vendor a staff account belonged to, so the ownership
+// check in lib/authz.ts could never pass for one. A user can staff more
+// than one vendor (hence a join table, not a single column on User).
 model VendorStaff {
   id        String   @id @default(cuid())
   vendorId  String
@@ -222,14 +220,12 @@ model Notification {
   createdAt DateTime @default(now())
 }
 
-/**
- * Who-did-what trail for admin/vendor actions with real business impact
- * (vendor approve/reject/suspend, subscription activate/deactivate, payout
- * generation, review moderation). Not a replacement for structured app
- * logs/APM — this is specifically for "who approved vendor X" /
- * "who deactivated this subscription and why" support and compliance
- * questions.
- */
+// Who-did-what trail for admin/vendor actions with real business impact
+// (vendor approve/reject/suspend, subscription activate/deactivate, payout
+// generation, review moderation). Not a replacement for structured app
+// logs/APM - this is specifically for "who approved vendor X" /
+// "who deactivated this subscription and why" support and compliance
+// questions.
 model AuditLog {
   id         String   @id @default(cuid())
   actorId    String
