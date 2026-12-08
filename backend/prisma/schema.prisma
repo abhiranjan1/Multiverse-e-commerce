@@ -1,0 +1,276 @@
+// Production data model (Module 14 of the requirements doc).
+// Wired up: the backend now talks to this schema through Prisma
+// (src/lib/prisma.ts) instead of the old in-memory store.
+//
+//   npm install
+//   npx prisma migrate dev --name init
+//   npm run seed
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String         @id @default(cuid())
+  name          String
+  email         String         @unique
+  phone         String?
+  passwordHash  String
+  role          String         // customer | vendor_owner | vendor_staff | admin
+  createdAt     DateTime       @default(now())
+  vendors       Vendor[]
+  orders        Order[]
+  reviews       Review[]
+  cart          Cart?
+  notifications Notification[]
+  staffMemberships VendorStaff[]
+}
+
+model Vendor {
+  id             String   @id @default(cuid())
+  ownerUserId    String
+  owner          User     @relation(fields: [ownerUserId], references: [id])
+  storeName      String
+  category       String
+  status         String   // pending | approved | rejected | active | suspended
+  kycDocsUrl     String?
+  createdAt      DateTime @default(now())
+  products       Product[]
+  subscription   VendorSubscription?
+  payouts        Payout[]
+  staff          VendorStaff[]
+}
+
+/**
+ * Links a `vendor_staff` user to the one vendor they work for. Without this
+ * table, `vendor_staff` was a role that existed in name only — there was no
+ * way to tell which vendor a staff account belonged to, so the ownership
+ * check in lib/authz.ts could never pass for one. A user can staff more
+ * than one vendor (hence a join table, not a single column on User).
+ */
+model VendorStaff {
+  id        String   @id @default(cuid())
+  vendorId  String
+  vendor    Vendor   @relation(fields: [vendorId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  invitedAt DateTime @default(now())
+
+  @@unique([vendorId, userId])
+}
+
+model SubscriptionPlan {
+  id                String   @id @default(cuid())
+  name              String
+  price             Float
+  billingCycle      String   // monthly | annual
+  maxProducts       Int?
+  maxOrdersPerMonth Int?
+  commissionPercent Float
+  subscriptions     VendorSubscription[]
+}
+
+model VendorSubscription {
+  id                   String           @id @default(cuid())
+  vendorId             String           @unique
+  vendor               Vendor           @relation(fields: [vendorId], references: [id])
+  planId               String
+  plan                 SubscriptionPlan @relation(fields: [planId], references: [id])
+  status               String           // trial | active | past_due | suspended | cancelled
+  startDate            DateTime         @default(now())
+  nextBillingDate      DateTime
+  manuallyDeactivated  Boolean          @default(false)
+  deactivationReason   String?
+  invoices             Invoice[]
+}
+
+model Invoice {
+  id             String              @id @default(cuid())
+  subscriptionId String
+  subscription   VendorSubscription  @relation(fields: [subscriptionId], references: [id])
+  amount         Float
+  status         String              // paid | failed | pending
+  issuedAt       DateTime            @default(now())
+}
+
+model Category {
+  id        String     @id @default(cuid())
+  name      String
+  parentId  String?
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children  Category[] @relation("CategoryTree")
+  products  Product[]
+}
+
+model Product {
+  id          String         @id @default(cuid())
+  vendorId    String
+  vendor      Vendor         @relation(fields: [vendorId], references: [id])
+  categoryId  String
+  category    Category       @relation(fields: [categoryId], references: [id])
+  title       String
+  description String
+  status      String         // draft | published | archived
+  ratingAvg   Float          @default(0)
+  ratingCount Int            @default(0)
+  createdAt   DateTime       @default(now())
+  variants    Variant[]
+  reviews     Review[]
+  images      ProductImage[]
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  url       String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+model Variant {
+  id               String  @id @default(cuid())
+  productId        String
+  product          Product @relation(fields: [productId], references: [id])
+  sku              String  @unique
+  attributesJson   String  // JSON-encoded attribute map
+  price            Float
+  discountedPrice  Float?
+  stockQty         Int
+  warehouseId      String?
+  orderItems       OrderItem[]
+  cartItems        CartItem[]
+}
+
+model Order {
+  id                String     @id @default(cuid())
+  userId            String
+  user              User       @relation(fields: [userId], references: [id])
+  shippingAddressId String
+  paymentStatus     String     // pending | paid | failed | refunded
+  grandTotal        Float
+  gatewayOrderId    String?    @unique // Razorpay order id — lets the webhook (webhooks.routes.ts) resolve back to this order
+  createdAt         DateTime   @default(now())
+  subOrders         SubOrder[]
+}
+
+model SubOrder {
+  id             String      @id @default(cuid())
+  orderId        String
+  order          Order       @relation(fields: [orderId], references: [id])
+  vendorId       String
+  status         String      // placed..delivered/cancelled (Module 8.3 lifecycle)
+  subtotal       Float
+  shippingFee    Float
+  tax            Float
+  total          Float
+  trackingNumber String?
+  payoutId       String?
+  payout         Payout?     @relation(fields: [payoutId], references: [id])
+  items          OrderItem[]
+  shipment       Shipment?
+}
+
+model Shipment {
+  id             String   @id @default(cuid())
+  subOrderId     String   @unique
+  subOrder       SubOrder @relation(fields: [subOrderId], references: [id])
+  courier        String   // e.g. "shiprocket", "self"
+  trackingNumber String
+  labelUrl       String?
+  status         String   @default("created") // created | picked_up | in_transit | delivered | failed
+  createdAt      DateTime @default(now())
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  subOrderId String
+  subOrder  SubOrder @relation(fields: [subOrderId], references: [id])
+  variantId String
+  variant   Variant  @relation(fields: [variantId], references: [id])
+  quantity  Int
+  unitPrice Float
+}
+
+model Payout {
+  id         String     @id @default(cuid())
+  vendorId   String
+  vendor     Vendor     @relation(fields: [vendorId], references: [id])
+  period     String
+  gross      Float
+  commission Float
+  net        Float
+  status     String     // pending | processed
+  createdAt  DateTime   @default(now())
+  subOrders  SubOrder[]
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String   // order_placed | order_status | subscription_activated | subscription_deactivated | ...
+  title     String
+  body      String
+  dataJson  String?  // JSON-encoded extra payload (e.g. orderId)
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+/**
+ * Who-did-what trail for admin/vendor actions with real business impact
+ * (vendor approve/reject/suspend, subscription activate/deactivate, payout
+ * generation, review moderation). Not a replacement for structured app
+ * logs/APM — this is specifically for "who approved vendor X" /
+ * "who deactivated this subscription and why" support and compliance
+ * questions.
+ */
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String // e.g. "vendor.approve", "subscription.deactivate", "payout.generate"
+  targetType String // e.g. "Vendor", "VendorSubscription", "Payout", "Review"
+  targetId   String
+  metaJson   String? // JSON-encoded extra context (reason, amounts, etc.)
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([actorId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  productId String?
+  product   Product? @relation(fields: [productId], references: [id])
+  rating    Int
+  text      String?
+  createdAt DateTime @default(now())
+}
+
+model Cart {
+  id     String     @id @default(cuid())
+  userId String     @unique
+  user   User       @relation(fields: [userId], references: [id])
+  items  CartItem[]
+}
+
+model CartItem {
+  id         String  @id @default(cuid())
+  cartId     String
+  cart       Cart    @relation(fields: [cartId], references: [id])
+  productId  String
+  variantId  String
+  variant    Variant @relation(fields: [variantId], references: [id])
+  vendorId   String
+  quantity   Int
+  priceAtAdd Float
+
+  @@unique([cartId, variantId])
+}

@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Marketplace",
+    "slug": "marketplace-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.example.marketplace"
+    },
+    "android": {
+      "package": "com.example.marketplace"
+    }
+  }
+}
