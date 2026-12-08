@@ -1,13 +1,10 @@
-import { Request, Response, NextFunction } from "express";
-import { ParamsDictionary } from "express-serve-static-core";
-import { ParsedQs } from "qs";
+import express, { Response, NextFunction } from "express";
 import { verifyToken } from "../lib/jwt";
 import { UserRole } from "../../../shared/types";
 
-export interface AuthedRequest
-  extends Request<ParamsDictionary, any, any, ParsedQs, Record<string, any>> {
+export type AuthedRequest = express.Request & {
   user?: { id: string; role: UserRole };
-}
+};
 
 /** Reads `Authorization: Bearer <jwt>` and attaches the decoded user, if valid. Never rejects by itself. */
 export function attachUser(req: AuthedRequest, _res: Response, next: NextFunction) {
