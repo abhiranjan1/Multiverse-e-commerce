@@ -1,6 +1,6 @@
 import express, { Response, NextFunction } from "express";
 import { verifyToken } from "../lib/jwt";
-import { UserRole } from "../../../shared/types";
+import type { UserRole } from "../../../shared/types";
 
 export type AuthedRequest = express.Request & {
   user?: { id: string; role: UserRole };

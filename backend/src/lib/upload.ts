@@ -76,6 +76,20 @@ async function getFirebaseBucket() {
 }
 
 /**
+ * The subset of multer's `Express.Multer.File` that this module actually
+ * uses. Defined locally (rather than referencing the global `Express.Multer`
+ * namespace multer's own types declare) so this file doesn't depend on that
+ * ambient global namespace merge being visible wherever `resolveImageUrl` is
+ * imported from.
+ */
+export interface UploadedFile {
+  filename: string;
+  originalname: string;
+  buffer: Buffer;
+  mimetype: string;
+}
+
+/**
  * Resolves the publicly servable URL for a file `productImageUpload` just
  * accepted. In Firebase mode this is also where the actual upload happens
  * (the file only exists in memory up to this point) and the object is made
@@ -86,7 +100,7 @@ async function getFirebaseBucket() {
  * declared in package.json; this dynamic import just avoids requiring it
  * to be present at all when running in local-disk mode.
  */
-export async function resolveImageUrl(file: Express.Multer.File): Promise<string> {
+export async function resolveImageUrl(file: UploadedFile): Promise<string> {
   if (!useFirebase) {
     return publicUrlFor(file.filename);
   }

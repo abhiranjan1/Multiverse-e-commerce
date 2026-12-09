@@ -7,7 +7,7 @@
  * /backend/prisma/schema.prisma — the function signatures below are the
  * contract every module programs against, so only this file needs to change.
  */
-import {
+import type {
   User,
   Vendor,
   SubscriptionPlan,
