@@ -1,5 +1,9 @@
 import jwt from "jsonwebtoken";
-import type { UserRole } from "../../../shared/types";
+
+// Declared locally (not imported from ../../../shared/types) so this file
+// never pulls a source file outside the backend's tsconfig rootDir into the
+// TypeScript build (see TS6059).
+export type UserRole = "customer" | "vendor_owner" | "vendor_staff" | "admin";
 
 const JWT_SECRET = process.env.JWT_SECRET ?? "dev-only-insecure-secret-change-me";
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN ?? "7d";

@@ -6,18 +6,170 @@
  * PostgreSQL-backed repository layer using the Prisma schema in
  * /backend/prisma/schema.prisma — the function signatures below are the
  * contract every module programs against, so only this file needs to change.
+ *
+ * Not used by the running app (see src/index.ts / src/app.ts, which are
+ * Prisma-backed) — kept only as a reference for the shape of the original
+ * in-memory prototype. Types are declared locally rather than imported from
+ * ../../../shared/types so this dead-code file can never pull an
+ * out-of-rootDir source file into the backend's TypeScript build.
  */
-import type {
-  User,
-  Vendor,
-  SubscriptionPlan,
-  VendorSubscription,
-  Category,
-  Product,
-  Cart,
-  Order,
-  Review,
-} from "../../../shared/types";
+
+type UserRole = "customer" | "vendor_owner" | "vendor_staff" | "admin";
+
+interface User {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: UserRole;
+  createdAt: string;
+}
+
+type VendorStatus = "pending" | "approved" | "rejected" | "active" | "suspended";
+
+interface Vendor {
+  id: string;
+  ownerUserId: string;
+  storeName: string;
+  category: string;
+  status: VendorStatus;
+  kycDocsUrl?: string;
+  bankDetails?: { accountHolder: string; accountNumber: string; ifsc: string };
+  subscriptionId?: string;
+  createdAt: string;
+}
+
+type BillingCycle = "monthly" | "annual";
+
+interface SubscriptionPlan {
+  id: string;
+  name: "Basic" | "Standard" | "Premium" | string;
+  price: number;
+  billingCycle: BillingCycle;
+  maxProducts: number | null;
+  maxOrdersPerMonth: number | null;
+  commissionPercent: number;
+  features: string[];
+}
+
+type SubscriptionStatus = "trial" | "active" | "past_due" | "suspended" | "cancelled";
+
+interface VendorSubscription {
+  id: string;
+  vendorId: string;
+  planId: string;
+  status: SubscriptionStatus;
+  startDate: string;
+  nextBillingDate: string;
+  manuallyDeactivated?: boolean;
+  deactivationReason?: string;
+}
+
+interface ProductVariant {
+  id: string;
+  sku: string;
+  attributes: Record<string, string>;
+  price: number;
+  discountedPrice?: number;
+  stockQty: number;
+  warehouseId?: string;
+}
+
+interface ProductImage {
+  id: string;
+  productId: string;
+  url: string;
+  position: number;
+}
+
+interface Product {
+  id: string;
+  vendorId: string;
+  categoryId: string;
+  title: string;
+  description: string;
+  images: ProductImage[];
+  status: "draft" | "published" | "archived";
+  variants: ProductVariant[];
+  ratingAvg?: number;
+  ratingCount?: number;
+  createdAt: string;
+}
+
+interface Category {
+  id: string;
+  name: string;
+  parentId?: string | null;
+  attributeSchema?: string[];
+}
+
+interface CartItem {
+  productId: string;
+  variantId: string;
+  vendorId: string;
+  quantity: number;
+  priceAtAdd: number;
+}
+
+interface Cart {
+  id: string;
+  userId: string;
+  items: CartItem[];
+}
+
+interface OrderItem {
+  productId: string;
+  variantId: string;
+  title: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+type OrderStatus =
+  | "placed"
+  | "confirmed"
+  | "packed"
+  | "shipped"
+  | "out_for_delivery"
+  | "delivered"
+  | "return_requested"
+  | "return_approved"
+  | "refunded"
+  | "cancelled";
+
+interface SubOrder {
+  id: string;
+  parentOrderId: string;
+  vendorId: string;
+  items: OrderItem[];
+  status: OrderStatus;
+  subtotal: number;
+  shippingFee: number;
+  tax: number;
+  total: number;
+  trackingNumber?: string;
+}
+
+interface Order {
+  id: string;
+  userId: string;
+  shippingAddressId: string;
+  paymentStatus: "pending" | "paid" | "failed" | "refunded";
+  subOrders: SubOrder[];
+  grandTotal: number;
+  createdAt: string;
+}
+
+interface Review {
+  id: string;
+  userId: string;
+  productId?: string;
+  vendorId?: string;
+  rating: number;
+  text?: string;
+  media?: string[];
+  createdAt: string;
+}
 
 function id(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
