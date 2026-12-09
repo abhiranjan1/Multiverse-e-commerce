@@ -89,37 +89,45 @@ async function main() {
     },
   });
 
-  const vendor = await prisma.vendor.create({
-    data: {
-      ownerUserId: vendorOwner.id,
-      storeName: "FreshMart Grocery",
-      category: "grocery",
-      status: "active",
-      subscription: {
-        create: {
-          planId: plans[1].id, // Standard
-          status: "active",
-          nextBillingDate: new Date(Date.now() + 30 * 86400000),
+  // The seed script runs on every deploy/restart (start:prod), but Vendor
+  // has no unique field to upsert on and Variant.sku is unique, so a plain
+  // create() here would duplicate the vendor every restart and then crash
+  // with a P2002 unique-constraint error on the second run. Guard on the
+  // product's own sku instead: only seed the demo vendor/product once.
+  const existingVariant = await prisma.variant.findUnique({ where: { sku: "RICE-1KG" } });
+  if (!existingVariant) {
+    const vendor = await prisma.vendor.create({
+      data: {
+        ownerUserId: vendorOwner.id,
+        storeName: "FreshMart Grocery",
+        category: "grocery",
+        status: "active",
+        subscription: {
+          create: {
+            planId: plans[1].id, // Standard
+            status: "active",
+            nextBillingDate: new Date(Date.now() + 30 * 86400000),
+          },
         },
       },
-    },
-  });
+    });
 
-  await prisma.product.create({
-    data: {
-      vendorId: vendor.id,
-      categoryId: categories[1].id, // Grocery
-      title: "Basmati Rice",
-      description: "Premium long-grain basmati rice.",
-      status: "published",
-      variants: {
-        create: [
-          { sku: "RICE-1KG", attributesJson: JSON.stringify({ weight: "1kg" }), price: 180, stockQty: 120 },
-          { sku: "RICE-5KG", attributesJson: JSON.stringify({ weight: "5kg" }), price: 850, stockQty: 40 },
-        ],
+    await prisma.product.create({
+      data: {
+        vendorId: vendor.id,
+        categoryId: categories[1].id, // Grocery
+        title: "Basmati Rice",
+        description: "Premium long-grain basmati rice.",
+        status: "published",
+        variants: {
+          create: [
+            { sku: "RICE-1KG", attributesJson: JSON.stringify({ weight: "1kg" }), price: 180, stockQty: 120 },
+            { sku: "RICE-5KG", attributesJson: JSON.stringify({ weight: "5kg" }), price: 850, stockQty: 40 },
+          ],
+        },
       },
-    },
-  });
+    });
+  }
 
   console.log("Seed complete.");
   console.log(`Admin login: admin@example.com / ChangeMe123! (user id: ${admin.id})`);
