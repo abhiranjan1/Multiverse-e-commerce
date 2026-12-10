@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../../../lib/api";
+import { money } from "../../../lib/format";
+import { useVendor } from "../../../lib/useVendor";
+import { Alert, EmptyState, PageSpinner, Spinner, StatusBadge } from "../../../components/ui";
 
 interface SubOrder {
   id: string;
@@ -10,81 +13,95 @@ interface SubOrder {
   total: number;
   trackingNumber?: string;
   shipment?: { trackingNumber: string; courier: string } | null;
-  items: { title?: string; quantity: number }[];
+  items: { quantity: number }[];
 }
 
 const STATUSES = ["placed", "confirmed", "packed", "shipped", "out_for_delivery", "delivered", "cancelled"];
 
-/** Module 2.4: vendor's order queue — update status, create a shipment. */
 export default function VendorOrdersPage() {
-  const [vendorId, setVendorId] = useState("");
-  const [subOrders, setSubOrders] = useState<SubOrder[]>([]);
+  const { vendor, loading: vendorLoading } = useVendor();
+  const [subOrders, setSubOrders] = useState<SubOrder[] | null>(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
 
-  function load() {
-    if (!vendorId) return;
+  function load(vendorId: string) {
     api<SubOrder[]>(`/orders/vendor/${vendorId}/suborders`).then(setSubOrders);
   }
-  useEffect(load, [vendorId]);
+  useEffect(() => {
+    if (vendor) load(vendor.id);
+  }, [vendor?.id]);
 
   async function updateStatus(so: SubOrder, status: string) {
+    setBusy(so.id);
     try {
       await api(`/orders/${so.orderId}/suborders/${so.id}/status`, { method: "PATCH", body: { status } });
-      load();
+      if (vendor) load(vendor.id);
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setBusy(null);
     }
   }
 
   async function ship(so: SubOrder) {
+    setBusy(so.id);
     try {
       await api(`/shipments/suborders/${so.id}`, { method: "POST" });
-      load();
+      if (vendor) load(vendor.id);
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setBusy(null);
     }
   }
 
-  return (
-    <main style={{ maxWidth: 800, margin: "0 auto", padding: 24, fontFamily: "sans-serif" }}>
-      <h1>Order Queue</h1>
-      <input
-        placeholder="Vendor ID"
-        value={vendorId}
-        onChange={(e) => setVendorId(e.target.value)}
-        style={{ display: "block", width: "100%", padding: 8, marginBottom: 16 }}
-      />
-      {error && <p style={{ color: "red" }}>{error}</p>}
+  if (vendorLoading) return <PageSpinner />;
+  if (!vendor) return <EmptyState title="No store found" body="Register a store first from the vendor panel." />;
 
-      {subOrders.map((so) => (
-        <div key={so.id} style={{ border: "1px solid #ddd", borderRadius: 8, padding: 16, marginBottom: 12 }}>
-          <strong>Order {so.orderId.slice(0, 10)}</strong> — ₹{so.total} — <em>{so.status}</em>
-          <ul>
-            {so.items.map((i, idx) => (
-              <li key={idx}>
-                {i.title ?? "Item"} × {i.quantity}
-              </li>
-            ))}
-          </ul>
-          <select value={so.status} onChange={(e) => updateStatus(so, e.target.value)}>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          {so.shipment ? (
-            <span style={{ marginLeft: 12 }}>
-              Tracking: {so.shipment.trackingNumber} ({so.shipment.courier})
-            </span>
-          ) : (
-            <button style={{ marginLeft: 12 }} onClick={() => ship(so)}>
-              Create shipment
-            </button>
-          )}
+  return (
+    <main>
+      <h1 className="text-2xl font-extrabold mb-6">Order Queue</h1>
+      {error && <Alert kind="danger">{error}</Alert>}
+
+      {subOrders === null ? (
+        <PageSpinner />
+      ) : subOrders.length === 0 ? (
+        <EmptyState title="No orders yet" body="Orders for your products will appear here." />
+      ) : (
+        <div className="stack gap-3 mt-3">
+          {subOrders.map((so) => (
+            <div key={so.id} className="card card-pad row gap-4 wrap justify-between">
+              <div>
+                <p className="font-semibold text-sm">Order #{so.orderId.slice(-8).toUpperCase()}</p>
+                <p className="text-xs text-muted mt-1">
+                  {so.items.reduce((n, i) => n + i.quantity, 0)} item(s) · {money(so.total)}
+                </p>
+              </div>
+              <div className="row gap-2 items-center">
+                <StatusBadge status={so.status} />
+                <select
+                  className="select"
+                  style={{ width: "auto" }}
+                  value={so.status}
+                  disabled={busy === so.id}
+                  onChange={(e) => updateStatus(so, e.target.value)}
+                >
+                  {STATUSES.map((s) => (
+                    <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
+                  ))}
+                </select>
+                {so.shipment ? (
+                  <span className="text-xs text-muted">Tracking: {so.shipment.trackingNumber}</span>
+                ) : (
+                  <button className="btn btn-secondary btn-sm" disabled={busy === so.id} onClick={() => ship(so)}>
+                    {busy === so.id ? <Spinner size={14} /> : "Create shipment"}
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
-      {subOrders.length === 0 && vendorId && <p style={{ color: "#666" }}>No orders yet.</p>}
+      )}
     </main>
   );
 }

@@ -3,96 +3,135 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "../../lib/api";
+import { getUser, SessionUser } from "../../lib/auth";
+import { useVendor } from "../../lib/useVendor";
+import { Alert, EmptyState, PageSpinner, Spinner, StatusBadge } from "../../components/ui";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:4000/api";
-
-/**
- * Module 2: Vendor panel (simplified demo) — list own products, add a new
- * one, upload a photo. Sign in at /login as a vendor_owner first.
- */
-export default function VendorPanel() {
-  const [vendorId, setVendorId] = useState("");
-  const [products, setProducts] = useState<any[]>([]);
-  const [title, setTitle] = useState("");
-  const [price, setPrice] = useState(100);
+function RegisterVendorForm({ onDone }: { onDone: () => void }) {
+  const [storeName, setStoreName] = useState("");
+  const [category, setCategory] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  function load() {
-    if (!vendorId) return;
-    api<any[]>(`/products?vendorId=${vendorId}`).then(setProducts);
-  }
-  useEffect(load, [vendorId]);
-
-  async function addProduct() {
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
     try {
-      await api("/products", {
-        method: "POST",
-        body: {
-          vendorId,
-          categoryId: "cat_grocery",
-          title,
-          description: "",
-          variants: [{ sku: `SKU-${Date.now()}`, attributes: {}, price, stockQty: 100 }],
-        },
-      });
-      setTitle("");
-      load();
+      await api("/vendors/register", { method: "POST", body: { storeName, category } });
+      onDone();
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setLoading(false);
     }
-  }
-
-  async function uploadImage(productId: string, file: File) {
-    const form = new FormData();
-    form.append("image", file);
-    const token = localStorage.getItem("token");
-    const res = await fetch(`${API_BASE}/products/${productId}/images`, {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: form,
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ message: res.statusText }));
-      setError(err.message);
-      return;
-    }
-    load();
   }
 
   return (
-    <main style={{ maxWidth: 720, margin: "0 auto", padding: 24, fontFamily: "sans-serif" }}>
-      <div style={{ display: "flex", justifyContent: "space-between" }}>
-        <h1>Vendor Panel</h1>
-        <nav style={{ display: "flex", gap: 12 }}>
-          <Link href="/vendor/orders">Orders →</Link>
-          <Link href="/vendor/payouts">Payouts →</Link>
-        </nav>
+    <main className="page-narrow" style={{ paddingTop: 48, paddingBottom: 64 }}>
+      <div className="card card-pad-lg">
+        <h1 className="text-2xl font-extrabold">Start selling on Multiverse</h1>
+        <p className="text-muted text-sm mt-1 mb-6">Register your store — an admin will review and approve it shortly.</p>
+        <form className="grid-form" onSubmit={submit}>
+          <div className="field">
+            <label>Store name</label>
+            <input className="input" required placeholder="e.g. FreshMart Grocers" value={storeName} onChange={(e) => setStoreName(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>Category</label>
+            <input className="input" required placeholder="e.g. Grocery, Electronics, Apparel" value={category} onChange={(e) => setCategory(e.target.value)} />
+          </div>
+          {error && <Alert kind="danger">{error}</Alert>}
+          <button className="btn btn-primary btn-block mt-2" disabled={loading} type="submit">
+            {loading ? <Spinner /> : "Register store"}
+          </button>
+        </form>
       </div>
-      <label>
-        Vendor ID
-        <input value={vendorId} onChange={(e) => setVendorId(e.target.value)} style={{ display: "block", width: "100%", padding: 8, marginBottom: 12 }} />
-      </label>
+    </main>
+  );
+}
 
-      <h3>Add product</h3>
-      <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
-      <input type="number" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
-      <button onClick={addProduct}>Add</button>
-      {error && <p style={{ color: "red" }}>{error}</p>}
+export default function VendorPanel() {
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [userChecked, setUserChecked] = useState(false);
+  const { vendor, loading, reload } = useVendor();
 
-      <h3>My products</h3>
-      <ul style={{ listStyle: "none", padding: 0 }}>
-        {products.map((p) => (
-          <li key={p.id} style={{ borderBottom: "1px solid #eee", padding: "8px 0" }}>
-            {p.title} — {p.status}
-            <input
-              type="file"
-              accept="image/*"
-              style={{ marginLeft: 12 }}
-              onChange={(e) => e.target.files?.[0] && uploadImage(p.id, e.target.files[0])}
-            />
-          </li>
+  useEffect(() => {
+    setUser(getUser());
+    setUserChecked(true);
+  }, []);
+
+  if (!userChecked) return <PageSpinner label="Loading..." />;
+
+  if (!user) {
+    return (
+      <main className="page-narrow" style={{ paddingTop: 64 }}>
+        <EmptyState
+          title="Sign in to access the vendor panel"
+          body="You need an account to register or manage a store."
+          action={<Link href="/login" className="btn btn-primary">Sign in</Link>}
+        />
+      </main>
+    );
+  }
+
+  if (loading) return <PageSpinner label="Loading your store..." />;
+
+  if (!vendor) return <RegisterVendorForm onDone={reload} />;
+
+  if (vendor.status === "pending") {
+    return (
+      <main className="page-narrow" style={{ paddingTop: 64 }}>
+        <EmptyState title="Application under review" body={`${vendor.storeName} is pending admin approval. We'll notify you once it's live.`} />
+      </main>
+    );
+  }
+  if (vendor.status === "rejected") {
+    return (
+      <main className="page-narrow" style={{ paddingTop: 64 }}>
+        <EmptyState title="Application not approved" body="Your store registration was not approved. Contact support for details." />
+      </main>
+    );
+  }
+
+  const links = [
+    { href: "/vendor/products", label: "Products", desc: "Add, edit and publish your catalog", icon: "🛍️" },
+    { href: "/vendor/orders", label: "Orders", desc: "Track and fulfill incoming orders", icon: "📦" },
+    { href: "/vendor/payouts", label: "Payouts", desc: "View your earnings history", icon: "💰" },
+    { href: "/vendor/subscription", label: "Subscription", desc: "Manage your plan and billing", icon: "⭐" },
+  ];
+
+  return (
+    <main>
+      <div className="row justify-between wrap gap-3 mb-6">
+        <div>
+          <h1 className="text-2xl font-extrabold">{vendor.storeName}</h1>
+          <p className="text-muted text-sm mt-1">{vendor.category}</p>
+        </div>
+        <div className="row gap-2">
+          <StatusBadge status={vendor.status} />
+          {vendor.subscription && <StatusBadge status={vendor.subscription.status} />}
+        </div>
+      </div>
+
+      {vendor.subscription?.plan && (
+        <div className="card card-pad mb-6 row justify-between wrap gap-2">
+          <p className="text-sm">
+            Current plan: <strong>{vendor.subscription.plan.name}</strong> (₹{vendor.subscription.plan.price}/mo)
+          </p>
+          <Link href="/vendor/subscription" className="text-sm text-brand font-semibold">Manage plan →</Link>
+        </div>
+      )}
+
+      <div className="grid-products">
+        {links.map((l) => (
+          <Link key={l.href} href={l.href} className="card card-hover card-pad stack gap-2">
+            <span style={{ fontSize: 28 }}>{l.icon}</span>
+            <h3 className="font-bold text-lg">{l.label}</h3>
+            <p className="text-sm text-muted">{l.desc}</p>
+          </Link>
         ))}
-      </ul>
+      </div>
     </main>
   );
 }

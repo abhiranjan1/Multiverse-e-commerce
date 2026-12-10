@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../../../lib/api";
+import { money, dateOnly } from "../../../lib/format";
+import { useVendor } from "../../../lib/useVendor";
+import { EmptyState, PageSpinner, StatusBadge } from "../../../components/ui";
 
 interface Payout {
   id: string;
@@ -13,50 +16,56 @@ interface Payout {
   createdAt: string;
 }
 
-/** Module 6.2: vendor payout history. */
 export default function VendorPayoutsPage() {
-  const [vendorId, setVendorId] = useState("");
-  const [payouts, setPayouts] = useState<Payout[]>([]);
+  const { vendor, loading: vendorLoading } = useVendor();
+  const [payouts, setPayouts] = useState<Payout[] | null>(null);
 
   useEffect(() => {
-    if (vendorId) api<Payout[]>(`/payouts/vendors/${vendorId}`).then(setPayouts);
-  }, [vendorId]);
+    if (vendor) api<Payout[]>(`/payouts/vendors/${vendor.id}`).then(setPayouts);
+  }, [vendor?.id]);
+
+  if (vendorLoading) return <PageSpinner />;
+  if (!vendor) return <EmptyState title="No store found" body="Register a store first from the vendor panel." />;
+
+  const totalNet = (payouts ?? []).reduce((sum, p) => sum + p.net, 0);
 
   return (
-    <main style={{ maxWidth: 720, margin: "0 auto", padding: 24, fontFamily: "sans-serif" }}>
-      <h1>Payouts</h1>
-      <label>
-        Vendor ID
-        <input
-          value={vendorId}
-          onChange={(e) => setVendorId(e.target.value)}
-          style={{ display: "block", width: "100%", padding: 8, marginBottom: 16 }}
-        />
-      </label>
+    <main>
+      <div className="row justify-between mb-6">
+        <h1 className="text-2xl font-extrabold">Payouts</h1>
+        <div className="card card-pad" style={{ textAlign: "right" }}>
+          <p className="text-xs text-muted">Total earned</p>
+          <p className="font-extrabold text-lg">{money(totalNet)}</p>
+        </div>
+      </div>
 
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead>
-          <tr style={{ textAlign: "left", borderBottom: "1px solid #ddd" }}>
-            <th>Period</th>
-            <th>Gross</th>
-            <th>Commission</th>
-            <th>Net</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {payouts.map((p) => (
-            <tr key={p.id} style={{ borderBottom: "1px solid #eee" }}>
-              <td>{p.period}</td>
-              <td>₹{p.gross}</td>
-              <td>₹{p.commission}</td>
-              <td>₹{p.net}</td>
-              <td>{p.status}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {payouts.length === 0 && <p style={{ color: "#666" }}>No payouts yet.</p>}
+      {payouts === null ? (
+        <PageSpinner />
+      ) : payouts.length === 0 ? (
+        <EmptyState title="No payouts yet" body="Payouts are generated periodically by the platform admin." />
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Period</th><th>Gross</th><th>Commission</th><th>Net</th><th>Status</th><th>Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payouts.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.period}</td>
+                  <td>{money(p.gross)}</td>
+                  <td className="text-muted">−{money(p.commission)}</td>
+                  <td className="font-semibold">{money(p.net)}</td>
+                  <td><StatusBadge status={p.status} /></td>
+                  <td className="text-muted">{dateOnly(p.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </main>
   );
 }

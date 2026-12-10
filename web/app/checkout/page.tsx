@@ -1,53 +1,117 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { api } from "../../lib/api";
+import { money } from "../../lib/format";
+import { Alert, Spinner } from "../../components/ui";
 
-/** Module 5.2: Checkout — address, payment method, order summary, placing the order. */
+interface OrderResult {
+  id: string;
+  grandTotal: number;
+  subOrders: { id: string }[];
+}
+
 export default function CheckoutPage() {
-  const [address, setAddress] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("online");
-  const [order, setOrder] = useState<any>(null);
+  const [name, setName] = useState("");
+  const [line1, setLine1] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
+  const [pincode, setPincode] = useState("");
+  const [phone, setPhone] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("cod");
+  const [order, setOrder] = useState<OrderResult | null>(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  async function placeOrder() {
+  async function placeOrder(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
     try {
-      const result = await api("/orders/checkout", {
+      const addressId = `addr_${encodeURIComponent(JSON.stringify({ name, line1, city, state, pincode, phone }))}`;
+      const result = await api<OrderResult | { order: OrderResult }>("/orders/checkout", {
         method: "POST",
-        body: { shippingAddressId: address || "addr_default", paymentMethod },
+        body: { shippingAddressId: addressId, paymentMethod },
       });
-      setOrder(result);
+      setOrder("order" in result ? result.order : result);
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setLoading(false);
     }
   }
 
   if (order) {
     return (
-      <main style={{ maxWidth: 720, margin: "0 auto", padding: 24, fontFamily: "sans-serif" }}>
-        <h1>Order placed!</h1>
-        <p>Order ID: {order.id}</p>
-        <p>{order.subOrders.length} vendor shipment(s), grand total ₹{order.grandTotal}</p>
+      <main className="page-narrow" style={{ paddingTop: 72, paddingBottom: 64, textAlign: "center" }}>
+        <div className="card card-pad-lg fade-in">
+          <div style={{ fontSize: 48 }}>🎉</div>
+          <h1 className="text-2xl font-extrabold mt-3">Order placed!</h1>
+          <p className="text-muted mt-2">
+            {order.subOrders.length} vendor shipment{order.subOrders.length > 1 ? "s" : ""} · Total {money(order.grandTotal)}
+          </p>
+          <p className="text-xs text-faint mt-2">Order ID: {order.id}</p>
+          <div className="row gap-3 justify-center mt-6">
+            <Link href="/account/orders" className="btn btn-primary">View my orders</Link>
+            <Link href="/" className="btn btn-secondary">Continue shopping</Link>
+          </div>
+        </div>
       </main>
     );
   }
 
   return (
-    <main style={{ maxWidth: 480, margin: "0 auto", padding: 24, fontFamily: "sans-serif" }}>
-      <h1>Checkout</h1>
-      <label>
-        Delivery address
-        <input value={address} onChange={(e) => setAddress(e.target.value)} style={{ display: "block", width: "100%", padding: 8, marginBottom: 12 }} />
-      </label>
-      <label>
-        Payment method
-        <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} style={{ display: "block", width: "100%", padding: 8, marginBottom: 12 }}>
-          <option value="online">Card / UPI (gateway)</option>
-          <option value="cod">Cash on Delivery</option>
-        </select>
-      </label>
-      {error && <p style={{ color: "red" }}>{error}</p>}
-      <button onClick={placeOrder}>Place order</button>
+    <main className="page-narrow" style={{ paddingTop: 32, paddingBottom: 64 }}>
+      <h1 className="text-2xl font-extrabold mb-6">Checkout</h1>
+      <form className="card card-pad-lg grid-form" onSubmit={placeOrder}>
+        <h3 className="font-bold text-base">Delivery address</h3>
+        <div className="field">
+          <label>Full name</label>
+          <input className="input" required value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Address</label>
+          <input className="input" required placeholder="House no, street, area" value={line1} onChange={(e) => setLine1(e.target.value)} />
+        </div>
+        <div className="grid-form grid-form-2col">
+          <div className="field">
+            <label>City</label>
+            <input className="input" required value={city} onChange={(e) => setCity(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>State</label>
+            <input className="input" required value={state} onChange={(e) => setState(e.target.value)} />
+          </div>
+        </div>
+        <div className="grid-form grid-form-2col">
+          <div className="field">
+            <label>Pincode</label>
+            <input className="input" required value={pincode} onChange={(e) => setPincode(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>Phone</label>
+            <input className="input" required value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </div>
+        </div>
+
+        <h3 className="font-bold text-base mt-4">Payment method</h3>
+        <div className="row gap-3">
+          <label className={`chip ${paymentMethod === "online" ? "chip-active" : ""}`} style={{ cursor: "pointer" }}>
+            <input type="radio" name="pm" value="online" checked={paymentMethod === "online"} onChange={() => setPaymentMethod("online")} style={{ marginRight: 6 }} />
+            Card / UPI
+          </label>
+          <label className={`chip ${paymentMethod === "cod" ? "chip-active" : ""}`} style={{ cursor: "pointer" }}>
+            <input type="radio" name="pm" value="cod" checked={paymentMethod === "cod"} onChange={() => setPaymentMethod("cod")} style={{ marginRight: 6 }} />
+            Cash on delivery
+          </label>
+        </div>
+
+        {error && <Alert kind="danger">{error}</Alert>}
+        <button className="btn btn-primary btn-block mt-2" disabled={loading} type="submit">
+          {loading ? <Spinner /> : "Place order"}
+        </button>
+      </form>
     </main>
   );
 }
