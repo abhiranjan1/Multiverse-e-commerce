@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Product images and vendor KYC docs. Same pattern as GaonSetu's
+// storage.rules: client-side compression happens before upload (handled in
+// the frontend upload helper), this just gates who may write where.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function role() {
+      return isSignedIn() ? request.auth.token.role : null;
+    }
+    function isAdmin() {
+      return role() == 'admin';
+    }
+
+    // products/{vendorId}/{productId}/{fileName}
+    match /products/{vendorId}/{productId}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn()
+        && (role() == 'vendor_owner' || role() == 'vendor_staff')
+        && request.auth.token.vendorId == vendorId
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // vendors/{vendorId}/kyc/{fileName} — private, vendor + admin only
+    match /vendors/{vendorId}/kyc/{fileName} {
+      allow read: if isAdmin()
+        || (isSignedIn() && request.auth.token.vendorId == vendorId);
+      allow write: if isSignedIn()
+        && (role() == 'vendor_owner')
+        && request.auth.token.vendorId == vendorId
+        && request.resource.size < 10 * 1024 * 1024;
+    }
+  }
+}
