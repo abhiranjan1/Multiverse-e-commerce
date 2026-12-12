@@ -1,6 +1,7 @@
 import { onRequest } from "firebase-functions/v2/https";
 import * as crypto from "crypto";
 import { db } from "../../lib/admin";
+import { notify } from "../../lib/notifications";
 
 /**
  * Replaces backend/src/modules/webhooks (Razorpay webhook route).
@@ -36,8 +37,11 @@ export const razorpayWebhook = onRequest(async (req, res) => {
   const { orderId } = indexSnap.data()!;
   await db.doc(`orders/${orderId}`).update({ paymentStatus: "paid" });
 
-  // TODO: port lib/notifications.ts — write a notifications/{id} doc for the
-  // buyer ("order_placed") here, same trigger point as the old webhook route.
+  const orderSnap = await db.doc(`orders/${orderId}`).get();
+  const buyerUid = orderSnap.data()?.userId;
+  if (buyerUid) {
+    await notify(buyerUid, "order_placed", "Order confirmed", "Your payment was received and your order is confirmed.", { orderId });
+  }
 
   res.status(200).send("OK");
 });

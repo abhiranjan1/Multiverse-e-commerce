@@ -3,26 +3,40 @@
 // function; firebase deploy --only functions ships all of them.
 
 export { onUserCreate } from "./auth/onUserCreate";
+
 export { approveVendor } from "./modules/vendors/approve";
+
+export {
+  createProduct,
+  updateProduct,
+  deleteProduct,
+  createVariant,
+  updateVariant,
+  createCategory,
+} from "./modules/products/products";
+
+export { addCartItem, updateCartItem, removeCartItem } from "./modules/cart/cart";
+
 export { checkout } from "./modules/orders/checkout";
+export { updateSubOrderStatus } from "./modules/orders/manage";
+
+export { generatePayouts } from "./modules/payouts/generatePayouts";
+
+export {
+  assignSubscriptionPlan,
+  setSubscriptionActive,
+  runMonthlyBilling,
+} from "./modules/subscriptions/subscriptions";
+
+export { onReviewWrite } from "./modules/reviews/onReviewWrite";
+
+export { updateCategory, deleteCategory, moderateReview } from "./modules/admin/admin";
+
 export { razorpayWebhook } from "./modules/webhooks/razorpayWebhook";
 
-// --- Not yet ported from the Express backend (see firestore/DATA_MODEL.md
-// and the migration task list) ---
-//
-//   modules/products   -> list/create/update/publish products+variants
-//   modules/cart        -> addItem/updateItem/removeItem (carts/{uid}.items)
-//   modules/orders      -> updateSubOrderStatus, listMyOrders, listVendorOrders
-//   modules/payouts     -> generatePayouts (scheduled, onSchedule) — was a
-//                           periodic job grouping delivered SubOrders by
-//                           vendor + billing period
-//   modules/admin       -> category CRUD, review moderation
-//   modules/subscriptions -> plan assignment, invoice generation, the
-//                           trial/past_due/suspended state machine
-//   modules/reviews     -> create/moderate, roll up into products.ratingAvg
-//   modules/notifications -> markRead (rules already allow this directly
-//                           from the client, so this may not need a function)
-//
-// Each should follow the same shape as approveVendor.ts / checkout.ts:
-// zod-validated onCall, requireRole/requireVendorAccess from lib/authz.ts,
-// and an auditLogs write for anything privileged.
+// Reading data (product lists, order history, notifications, vendor
+// dashboards) needs no callable at all — the frontend queries Firestore
+// directly with the Firebase client SDK, scoped by firestore.rules and
+// backed by firestore.indexes.json. Only the writes that need server-side
+// trust (price lookups, stock locking, role grants, uniqueness checks,
+// signed webhooks) go through a callable/HTTPS function above.
