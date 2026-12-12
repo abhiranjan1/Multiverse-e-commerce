@@ -1,6 +1,7 @@
 import "./globals.css";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import SessionSync from "../components/SessionSync";
 
 export const metadata = {
   title: "Multiverse — Multi-vendor Marketplace",
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
+        <SessionSync />
         <Header />
         <div style={{ minHeight: "70vh" }}>{children}</div>
         <Footer />

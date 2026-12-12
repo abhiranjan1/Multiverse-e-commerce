@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { collection, getDocs, query, where } from "firebase/firestore";
+import { db } from "./firebase";
 import { getUser } from "./auth";
 
 export interface Vendor {
@@ -26,8 +27,11 @@ export function useVendor() {
       return;
     }
     setLoading(true);
-    api<Vendor[]>(`/vendors?ownerUserId=${user.id}`)
-      .then((vendors) => setVendor(vendors[0] ?? null))
+    getDocs(query(collection(db, "vendors"), where("ownerUid", "==", user.id)))
+      .then((snap) => {
+        const first = snap.docs[0];
+        setVendor(first ? ({ id: first.id, ownerUserId: user.id, ...first.data() } as Vendor) : null);
+      })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }

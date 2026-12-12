@@ -72,16 +72,20 @@ export const checkout = onCall(async (req) => {
 
       const subOrderRef = orderRef.collection("subOrders").doc();
       const subOrderData = {
+        orderId: orderRef.id,
         vendorId,
         status: "placed",
         subtotal, shippingFee, tax, total,
         items: vendorItems.map((i) => ({
           variantId: i.variantId, quantity: i.quantity, unitPrice: i.priceAtAdd,
         })),
+        payoutId: null as string | null,
         createdAt: new Date(),
       };
       tx.set(subOrderRef, subOrderData);
-      // Top-level mirror for vendor-scoped queries without a collection-group index
+      // Top-level mirror for vendor-scoped queries without a collection-group index.
+      // orderId is kept on this copy too so the frontend can look up "all
+      // sub-orders for order X" without a second index.
       tx.set(db.doc(`subOrders/${subOrderRef.id}`), subOrderData);
     }
 

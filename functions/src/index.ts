@@ -18,9 +18,9 @@ export {
 export { addCartItem, updateCartItem, removeCartItem } from "./modules/cart/cart";
 
 export { checkout } from "./modules/orders/checkout";
-export { updateSubOrderStatus } from "./modules/orders/manage";
+export { updateSubOrderStatus, createShipment } from "./modules/orders/manage";
 
-export { generatePayouts } from "./modules/payouts/generatePayouts";
+export { generatePayouts, generatePayoutForVendor } from "./modules/payouts/generatePayouts";
 
 export {
   assignSubscriptionPlan,

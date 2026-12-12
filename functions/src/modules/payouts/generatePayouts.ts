@@ -1,22 +1,22 @@
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onCall } from "firebase-functions/v2/https";
+import { z } from "zod";
 import { db } from "../../lib/admin";
+import { requireRole } from "../../lib/authz";
+import type { Query, DocumentData } from "firebase-admin/firestore";
 
 /**
- * Replaces backend/src/modules/payouts (was a manually-triggered admin
- * route that grouped delivered SubOrders into Payouts). Runs weekly, same
- * idea as GaonSetu's autoPauseStaleListings scheduled function: query the
- * top-level subOrders mirror for delivered-but-unpaid items, group by
- * vendor, and create one Payout doc per vendor per run.
+ * Replaces backend/src/modules/payouts. Groups delivered-but-unpaid
+ * SubOrders (from the top-level mirror, which now carries orderId — see
+ * checkout.ts) by vendor and writes one Payout doc per vendor, patching
+ * payoutId onto both the mirror and the per-order subcollection copy in
+ * the same batch so they can't drift.
  */
-export const generatePayouts = onSchedule("every monday 03:00", async () => {
-  const snap = await db.collection("subOrders")
-    .where("status", "==", "delivered")
-    .where("payoutId", "==", null)
-    .get();
+async function runPayoutGeneration(query: Query<DocumentData>) {
+  const snap = await query.get();
+  if (snap.empty) return { vendorsPaid: 0 };
 
-  if (snap.empty) return;
-
-  const byVendor = new Map<string, { id: string; total: number; commissionPercent: number }[]>();
+  const byVendor = new Map<string, { id: string; orderId: string; total: number; commissionPercent: number }[]>();
 
   for (const doc of snap.docs) {
     const data = doc.data();
@@ -26,7 +26,7 @@ export const generatePayouts = onSchedule("every monday 03:00", async () => {
     const planSnap = planId ? await db.doc(`subscriptionPlans/${planId}`).get() : null;
     const commissionPercent = planSnap?.data()?.commissionPercent ?? 10; // default fallback commission
     const list = byVendor.get(vendorId) ?? [];
-    list.push({ id: doc.id, total: data.total as number, commissionPercent });
+    list.push({ id: doc.id, orderId: data.orderId, total: data.total as number, commissionPercent });
     byVendor.set(vendorId, list);
   }
 
@@ -47,11 +47,32 @@ export const generatePayouts = onSchedule("every monday 03:00", async () => {
     });
     for (const o of subOrders) {
       batch.update(db.doc(`subOrders/${o.id}`), { payoutId: payoutRef.id });
-      // The order-level copy under orders/{orderId}/subOrders/{id} is not
-      // patched here since this mirror doesn't store orderId — TODO: add
-      // orderId to the top-level subOrders mirror so both copies can be
-      // kept in sync in one batch, same as manage.ts already does for status.
+      if (o.orderId) {
+        batch.update(db.doc(`orders/${o.orderId}/subOrders/${o.id}`), { payoutId: payoutRef.id });
+      }
     }
     await batch.commit();
   }
+
+  return { vendorsPaid: byVendor.size };
+}
+
+/** Weekly scheduled run across every vendor. */
+export const generatePayouts = onSchedule("every monday 03:00", async () => {
+  await runPayoutGeneration(
+    db.collection("subOrders").where("status", "==", "delivered").where("payoutId", "==", null)
+  );
+});
+
+/** Replaces the old admin "generate payout for vendor X now" button. */
+export const generatePayoutForVendor = onCall(async (req) => {
+  requireRole(req, "admin");
+  const { vendorId } = z.object({ vendorId: z.string() }).parse(req.data);
+  const result = await runPayoutGeneration(
+    db.collection("subOrders")
+      .where("vendorId", "==", vendorId)
+      .where("status", "==", "delivered")
+      .where("payoutId", "==", null)
+  );
+  return result.vendorsPaid > 0 ? { message: "Payout generated." } : { message: "Nothing to pay out." };
 });

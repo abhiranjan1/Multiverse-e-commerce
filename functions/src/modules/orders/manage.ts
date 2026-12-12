@@ -44,3 +44,32 @@ export const updateSubOrderStatus = onCall(async (req) => {
 
   return { ok: true };
 });
+
+/** Replaces backend/src/modules/shipments (create-shipment route). */
+const CreateShipment = z.object({
+  orderId: z.string(),
+  subOrderId: z.string(),
+  courier: z.string().default("self"),
+  trackingNumber: z.string(),
+});
+
+export const createShipment = onCall(async (req) => {
+  const { orderId, subOrderId, courier, trackingNumber } = CreateShipment.parse(req.data);
+  const subOrderRef = db.doc(`orders/${orderId}/subOrders/${subOrderId}`);
+  const subOrderSnap = await subOrderRef.get();
+  if (!subOrderSnap.exists) throw new HttpsError("not-found", "Sub-order not found.");
+  requireVendorAccess(req, subOrderSnap.data()!.vendorId);
+
+  const shipment = { courier, trackingNumber, labelUrl: null, status: "created", createdAt: new Date() };
+  const batch = db.batch();
+  batch.update(subOrderRef, { shipment, status: "shipped", trackingNumber });
+  batch.update(db.doc(`subOrders/${subOrderId}`), { shipment, status: "shipped", trackingNumber });
+  await batch.commit();
+
+  const orderSnap = await db.doc(`orders/${orderId}`).get();
+  const buyerUid = orderSnap.data()?.userId;
+  if (buyerUid) {
+    await notify(buyerUid, "order_status", "Order shipped", `Tracking number: ${trackingNumber}`, { orderId, subOrderId });
+  }
+  return { ok: true };
+});
