@@ -1,4 +1,5 @@
-import Sidebar, { Icons } from "../../components/Sidebar";
+import Sidebar from "../../components/Sidebar";
+import { Icons } from "../../components/SidebarIcons";
 
 const ADMIN_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: Icons.dashboard },
