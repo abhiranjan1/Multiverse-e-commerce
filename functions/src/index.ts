@@ -2,6 +2,16 @@
 // (the Express app/router wiring). Each export below is one deployable
 // function; firebase deploy --only functions ships all of them.
 
+import { setGlobalOptions } from "firebase-functions/v2";
+
+// Co-locate every function with the Firestore database (asia-south1,
+// Mumbai — chosen to match the app's Indian user base) and Hosting's
+// frameworksBackend region in firebase.json. Without this, v2 functions
+// default to us-central1, which would add real cross-region latency (and,
+// for Firestore triggers specifically, is a hard requirement — a trigger
+// in a different region silently never fires).
+setGlobalOptions({ region: "asia-south1" });
+
 export { onUserCreate } from "./auth/onUserCreate";
 
 export { approveVendor } from "./modules/vendors/approve";
