@@ -8,8 +8,16 @@ import { notify } from "../../lib/notifications";
  * HTTPS function (not callable) since Razorpay calls this directly with no
  * Firebase Auth context — signature verification is the only trust check,
  * same as the Express version.
+ *
+ * `secrets` binds the Secret Manager value set via
+ * `firebase functions:secrets:set RAZORPAY_WEBHOOK_SECRET` to
+ * process.env.RAZORPAY_WEBHOOK_SECRET at runtime — without this option the
+ * env var is never populated, regardless of the secret being set, and the
+ * HMAC check below would throw on every webhook call.
  */
-export const razorpayWebhook = onRequest(async (req, res) => {
+export const razorpayWebhook = onRequest(
+  { secrets: ["RAZORPAY_WEBHOOK_SECRET"] },
+  async (req, res) => {
   const signature = req.headers["x-razorpay-signature"] as string | undefined;
   const expected = crypto
     .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET!)

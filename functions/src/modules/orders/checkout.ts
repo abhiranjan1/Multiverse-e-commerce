@@ -24,7 +24,10 @@ const Input = z.object({
  * TODO) cancels stale pending_payment orders and restocks them — mirrors
  * how the webhook already has to handle "paid after we gave up" races.
  */
-export const checkout = onCall(async (req) => {
+// secrets binds the Razorpay Secret Manager values (set via
+// `firebase functions:secrets:set RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET`) to
+// process.env at runtime — same reasoning as razorpayWebhook.ts.
+export const checkout = onCall({ secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"] }, async (req) => {
   const auth = requireAuth(req);
   const { shippingAddressId } = Input.parse(req.data);
 
