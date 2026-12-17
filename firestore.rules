@@ -40,7 +40,12 @@ service cloud.firestore {
     // ---- vendors ----
     match /vendors/{vendorId} {
       allow read: if true; // public storefront needs to read approved vendors
-      allow create: if isSignedIn(); // becomes 'pending', approval flips status via Cloud Function
+      // ownerUid must be the caller's own uid — approveVendor() grants the
+      // vendor_owner custom claim to whatever ownerUid is on this doc, so
+      // without this check anyone could plant another user's uid here and
+      // have an admin's later approval silently hand that user vendor
+      // access they never applied for.
+      allow create: if isSignedIn() && request.resource.data.ownerUid == uid();
       allow update: if isAdmin() || isVendorStaffOf(vendorId);
       allow delete: if isAdmin();
 

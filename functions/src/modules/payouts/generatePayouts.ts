@@ -58,11 +58,14 @@ async function runPayoutGeneration(query: Query<DocumentData>) {
 }
 
 /** Weekly scheduled run across every vendor. */
-export const generatePayouts = onSchedule("every monday 03:00", async () => {
-  await runPayoutGeneration(
-    db.collection("subOrders").where("status", "==", "delivered").where("payoutId", "==", null)
-  );
-});
+export const generatePayouts = onSchedule(
+  { schedule: "every monday 03:00", timeZone: "Asia/Kolkata" },
+  async () => {
+    await runPayoutGeneration(
+      db.collection("subOrders").where("status", "==", "delivered").where("payoutId", "==", null)
+    );
+  }
+);
 
 /** Replaces the old admin "generate payout for vendor X now" button. */
 export const generatePayoutForVendor = onCall(async (req) => {

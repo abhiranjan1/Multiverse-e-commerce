@@ -63,28 +63,31 @@ export const setSubscriptionActive = onCall(async (req) => {
  * way checkout.ts does it — left as a TODO, same as GaonSetu left its own
  * payment-collection gaps noted in SECURITY.md.
  */
-export const runMonthlyBilling = onSchedule("1 of month 04:00", async () => {
-  const snap = await db.collectionGroup("subscription")
-    .where("status", "in", ["trial", "active", "past_due"])
-    .where("nextBillingDate", "<=", new Date())
-    .get();
+export const runMonthlyBilling = onSchedule(
+  { schedule: "1 of month 04:00", timeZone: "Asia/Kolkata" },
+  async () => {
+    const snap = await db.collectionGroup("subscription")
+      .where("status", "in", ["trial", "active", "past_due"])
+      .where("nextBillingDate", "<=", new Date())
+      .get();
 
-  for (const doc of snap.docs) {
-    const data = doc.data();
-    const invoicesRef = doc.ref.collection("invoices");
-    const lastInvoiceSnap = await invoicesRef.orderBy("issuedAt", "desc").limit(1).get();
-    const lastUnpaid = !lastInvoiceSnap.empty && lastInvoiceSnap.docs[0].data().status !== "paid";
+    for (const doc of snap.docs) {
+      const data = doc.data();
+      const invoicesRef = doc.ref.collection("invoices");
+      const lastInvoiceSnap = await invoicesRef.orderBy("issuedAt", "desc").limit(1).get();
+      const lastUnpaid = !lastInvoiceSnap.empty && lastInvoiceSnap.docs[0].data().status !== "paid";
 
-    const planSnap = await db.doc(`subscriptionPlans/${data.planId}`).get();
-    const amount = planSnap.data()?.price ?? 0;
+      const planSnap = await db.doc(`subscriptionPlans/${data.planId}`).get();
+      const amount = planSnap.data()?.price ?? 0;
 
-    await invoicesRef.add({ amount, status: "pending", issuedAt: new Date() });
+      await invoicesRef.add({ amount, status: "pending", issuedAt: new Date() });
 
-    const next = new Date(data.nextBillingDate.toDate());
-    next.setMonth(next.getMonth() + 1);
-    await doc.ref.update({
-      nextBillingDate: next,
-      status: lastUnpaid ? "past_due" : data.status,
-    });
+      const next = new Date(data.nextBillingDate.toDate());
+      next.setMonth(next.getMonth() + 1);
+      await doc.ref.update({
+        nextBillingDate: next,
+        status: lastUnpaid ? "past_due" : data.status,
+      });
+    }
   }
-});
+);

@@ -15,13 +15,21 @@ import { requireAuth } from "../../lib/authz";
 const AddItem = z.object({
   productId: z.string(),
   variantId: z.string(),
-  vendorId: z.string(),
   quantity: z.number().int().positive().default(1),
 });
 
 export const addCartItem = onCall(async (req) => {
   const auth = requireAuth(req);
   const input = AddItem.parse(req.data);
+
+  // vendorId and price must both come from the real product/variant docs,
+  // never from the client. checkout() groups subOrders — and therefore
+  // payouts — by this vendorId, so trusting a client-supplied value here
+  // would let an attacker reroute another vendor's order items (and the
+  // money for them) to a vendorId of their own choosing.
+  const productSnap = await db.doc(`products/${input.productId}`).get();
+  if (!productSnap.exists) throw new HttpsError("not-found", "Product not found.");
+  const vendorId = productSnap.data()!.vendorId as string;
 
   const variantSnap = await db.doc(`products/${input.productId}/variants/${input.variantId}`).get();
   if (!variantSnap.exists) throw new HttpsError("not-found", "Variant not found.");
@@ -35,7 +43,7 @@ export const addCartItem = onCall(async (req) => {
     const existing = items.find((i) => i.variantId === input.variantId);
     const nextItems = existing
       ? items.map((i) => i.variantId === input.variantId ? { ...i, quantity: i.quantity + input.quantity } : i)
-      : [...items, { productId: input.productId, variantId: input.variantId, vendorId: input.vendorId, quantity: input.quantity, priceAtAdd }];
+      : [...items, { productId: input.productId, variantId: input.variantId, vendorId, quantity: input.quantity, priceAtAdd }];
     tx.set(cartRef, { items: nextItems }, { merge: true });
   });
 
