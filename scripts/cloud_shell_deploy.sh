@@ -33,7 +33,7 @@ echo "== Installing + building web =="
 echo "== Selecting Firebase project =="
 firebase use multiverse-ecommerce
 
-echo "== Deploying (hosting, functions, firestore rules/indexes, storage rules) =="
-firebase deploy --non-interactive
+echo "== Deploying (hosting, firestore rules/indexes, storage rules, and all functions except checkout/razorpayWebhook, which need Razorpay secrets that aren't set yet) =="
+firebase deploy --non-interactive --only "hosting,firestore,storage,functions:onUserCreate,functions:approveVendor,functions:createProduct,functions:updateProduct,functions:deleteProduct,functions:createVariant,functions:updateVariant,functions:createCategory,functions:addCartItem,functions:updateCartItem,functions:removeCartItem,functions:updateSubOrderStatus,functions:createShipment,functions:generatePayouts,functions:generatePayoutForVendor,functions:assignSubscriptionPlan,functions:setSubscriptionActive,functions:runMonthlyBilling,functions:onReviewWrite,functions:updateCategory,functions:deleteCategory,functions:moderateReview"
 
 echo "== DONE =="
