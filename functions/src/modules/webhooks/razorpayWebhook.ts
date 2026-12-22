@@ -14,9 +14,14 @@ import { notify } from "../../lib/notifications";
  * process.env.RAZORPAY_WEBHOOK_SECRET at runtime — without this option the
  * env var is never populated, regardless of the secret being set, and the
  * HMAC check below would throw on every webhook call.
+ *
+ * TEMPORARILY UNBOUND — see the matching note on checkout.ts: `firebase
+ * deploy` validates this secret against Secret Manager before deploying
+ * anything, and it doesn't exist yet. Razorpay has no webhook URL to call
+ * yet anyway (no live keys), so this function is effectively dormant until
+ * the binding is restored alongside real keys.
  */
 export const razorpayWebhook = onRequest(
-  { secrets: ["RAZORPAY_WEBHOOK_SECRET"] },
   async (req, res) => {
   const signature = req.headers["x-razorpay-signature"] as string | undefined;
   // Razorpay signs the exact raw bytes it sent, not a round-tripped

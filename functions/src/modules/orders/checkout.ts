@@ -36,7 +36,15 @@ const FLAT_SHIPPING = 49;
 // secrets binds the Razorpay Secret Manager values (set via
 // `firebase functions:secrets:set RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET`) to
 // process.env at runtime — same reasoning as razorpayWebhook.ts.
-export const checkout = onCall({ secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"] }, async (req) => {
+//
+// TEMPORARILY UNBOUND: `firebase deploy` validates every secret referenced
+// here against Secret Manager *before* it will deploy anything at all
+// (regardless of --only), and those two secrets don't exist yet (no real
+// Razorpay keys yet — COD-only for now, by request). Binding removed so the
+// rest of the app can deploy and be tested; online/"Card / UPI" checkout
+// will throw at runtime until this is restored. Put `{ secrets: [...] }`
+// back as soon as real keys are set via `firebase functions:secrets:set`.
+export const checkout = onCall(async (req) => {
   const auth = requireAuth(req);
   const { shippingAddressId, paymentMethod } = Input.parse(req.data);
 
