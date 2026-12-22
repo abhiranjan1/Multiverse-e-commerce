@@ -5,8 +5,24 @@ import { requireAuth } from "../../lib/authz";
 import { notify } from "../../lib/notifications";
 import Razorpay from "razorpay";
 
+// shippingAddress is a real structured object now, not a free-text id — it
+// used to be a client-synthesized `addr_${encodeURIComponent(JSON.stringify(...))}`
+// string (see web/app/checkout/page.tsx) that was never decoded anywhere, so
+// vendors fulfilling an order and customers reviewing their own order history
+// had no way to see where it was actually going. Storing the fields directly
+// on the order (and mirroring them onto each subOrder, since vendors query
+// subOrders directly without joining back to the parent order) fixes that.
+const ShippingAddress = z.object({
+  name: z.string().min(1),
+  line1: z.string().min(1),
+  city: z.string().min(1),
+  state: z.string().min(1),
+  pincode: z.string().min(1),
+  phone: z.string().min(1),
+});
+
 const Input = z.object({
-  shippingAddressId: z.string(),
+  shippingAddress: ShippingAddress,
   paymentMethod: z.enum(["online", "cod"]).default("cod"),
 });
 
@@ -46,7 +62,7 @@ const FLAT_SHIPPING = 49;
 // back as soon as real keys are set via `firebase functions:secrets:set`.
 export const checkout = onCall(async (req) => {
   const auth = requireAuth(req);
-  const { shippingAddressId, paymentMethod } = Input.parse(req.data);
+  const { shippingAddress, paymentMethod } = Input.parse(req.data);
 
   const cartRef = db.doc(`carts/${auth.uid}`);
 
@@ -110,6 +126,9 @@ export const checkout = onCall(async (req) => {
           productId: i.productId, variantId: i.variantId, quantity: i.quantity, unitPrice: i.priceAtAdd,
         })),
         payoutId: null as string | null,
+        // Mirrored so the vendor order-queue page can show where to ship
+        // without a second read back to the parent order doc.
+        shippingAddress,
         createdAt: new Date(),
       };
       tx.set(subOrderRef, subOrderData);
@@ -121,7 +140,7 @@ export const checkout = onCall(async (req) => {
 
     tx.set(orderRef, {
       userId: auth.uid,
-      shippingAddressId,
+      shippingAddress,
       paymentMethod,
       // Cash on delivery never goes through the gateway, so there is
       // nothing for the webhook to confirm — mark it paid-on-delivery

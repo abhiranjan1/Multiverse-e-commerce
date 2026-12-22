@@ -55,10 +55,9 @@ export default function CheckoutPage() {
     setError("");
     setLoading(true);
     try {
-      const addressId = `addr_${encodeURIComponent(JSON.stringify({ name, line1, city, state, pincode, phone }))}`;
       const result = await api<OrderResult | { order: OrderResult }>("/orders/checkout", {
         method: "POST",
-        body: { shippingAddressId: addressId, paymentMethod },
+        body: { shippingAddress: { name, line1, city, state, pincode, phone }, paymentMethod },
       });
       const placed = "order" in result ? result.order : result;
 

@@ -14,6 +14,7 @@ interface SubOrder {
   trackingNumber?: string;
   shipment?: { trackingNumber: string; courier: string } | null;
   items: { quantity: number }[];
+  shippingAddress?: { name: string; line1: string; city: string; state: string; pincode: string; phone: string };
 }
 
 const STATUSES = ["placed", "confirmed", "packed", "shipped", "out_for_delivery", "delivered", "cancelled"];
@@ -76,6 +77,12 @@ export default function VendorOrdersPage() {
                 <p className="text-xs text-muted mt-1">
                   {so.items.reduce((n, i) => n + i.quantity, 0)} item(s) · {money(so.total)}
                 </p>
+                {so.shippingAddress && (
+                  <p className="text-xs text-faint mt-1">
+                    Ship to: {so.shippingAddress.name}, {so.shippingAddress.line1}, {so.shippingAddress.city},{" "}
+                    {so.shippingAddress.state} {so.shippingAddress.pincode} · {so.shippingAddress.phone}
+                  </p>
+                )}
               </div>
               <div className="row gap-2 items-center">
                 <StatusBadge status={so.status} />

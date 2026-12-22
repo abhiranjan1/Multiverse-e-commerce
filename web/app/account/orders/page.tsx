@@ -25,6 +25,7 @@ interface Order {
   paymentStatus: string;
   createdAt: string;
   subOrders: SubOrder[];
+  shippingAddress?: { name: string; line1: string; city: string; state: string; pincode: string; phone: string };
 }
 
 export default function OrderHistoryPage() {
@@ -73,6 +74,11 @@ export default function OrderHistoryPage() {
                 <div>
                   <p className="font-semibold text-sm">Order #{order.id.slice(-8).toUpperCase()}</p>
                   <p className="text-xs text-faint">{dateOnly(order.createdAt)}</p>
+                  {order.shippingAddress && (
+                    <p className="text-xs text-faint mt-1">
+                      Shipping to {order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.pincode}
+                    </p>
+                  )}
                 </div>
                 <div className="row gap-2">
                   <StatusBadge status={order.paymentStatus} />

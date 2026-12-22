@@ -80,7 +80,16 @@ variantId, productId
 ### `orders/{orderId}`
 ```
 userId: string
-shippingAddressId: string
+shippingAddress: { name, line1, city, state, pincode, phone: string }
+                          // was shippingAddressId: string — a bare id with no
+                          // backing record anywhere (the frontend synthesized
+                          // an encoded-JSON string and nothing ever decoded
+                          // it), so vendors fulfilling an order had no way to
+                          // see where it was going. Now a real embedded
+                          // object, same as GaonSetu's embedded-address
+                          // pattern — mirrored onto each subOrder too (below)
+                          // so the vendor order-queue page can read it
+                          // without a join back to the parent order.
 paymentStatus: 'pending'|'paid'|'failed'|'refunded'
 grandTotal: number
 gatewayOrderId?: string   // Razorpay order id, unique — enforced via
@@ -98,6 +107,7 @@ payoutId?: string
 items: {                  // was OrderItem table — embedded array (bounded per sub-order)
   variantId: string, quantity: number, unitPrice: number
 }[]
+shippingAddress: { ... }  // copy of orders/{orderId}.shippingAddress, see above
 shipment?: {               // was Shipment 1:1 — embedded
   courier: string, trackingNumber: string, labelUrl?: string,
   status: string, createdAt: Timestamp

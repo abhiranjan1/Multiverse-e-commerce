@@ -192,7 +192,7 @@ async function routeApi<T>(path: string, options: Options = {}): Promise<T> {
       razorpayKeyId?: string;
       amount?: number;
       currency?: string;
-    }>("checkout", { shippingAddressId: body.shippingAddressId, paymentMethod: body.paymentMethod });
+    }>("checkout", { shippingAddress: body.shippingAddress, paymentMethod: body.paymentMethod });
     const orderSnap = await getDoc(doc(db, "orders", result.orderId));
     const subSnap = await getDocs(collection(db, "orders", result.orderId, "subOrders"));
     return {
