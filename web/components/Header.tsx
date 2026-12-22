@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { signOut as fbSignOut } from "firebase/auth";
+import { auth as fbAuth } from "../lib/firebase";
 import { clearSession, getUser, initials, isAdmin, isVendor, SessionUser } from "../lib/auth";
 
 function CartIcon() {
@@ -38,7 +40,16 @@ export default function Header() {
     };
   }, []);
 
-  function signOut() {
+  async function signOut() {
+    // clearSession() alone used to be the entire body of this function —
+    // it only wipes the localStorage mirror, but never actually signed the
+    // user out of Firebase Auth. Since lib/auth.ts's initSessionSync()
+    // listens for onIdTokenChanged and re-populates localStorage from
+    // whatever Firebase Auth session is still live on every token refresh
+    // (including the one that fires right after a navigation/reload), the
+    // old code let "Sign out" clear the screen for a moment and then
+    // silently log the user back in — there was no real way to sign out.
+    await fbSignOut(fbAuth);
     clearSession();
     setMenuOpen(false);
     router.push("/");

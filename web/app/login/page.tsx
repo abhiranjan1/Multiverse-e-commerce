@@ -32,11 +32,6 @@ export default function LoginPage() {
     }
   }
 
-  function fill(demoEmail: string) {
-    setEmail(demoEmail);
-    setPassword("ChangeMe123!");
-  }
-
   return (
     <main className="page-narrow" style={{ paddingTop: 64, paddingBottom: 64 }}>
       <div className="card card-pad-lg fade-in">
@@ -61,13 +56,6 @@ export default function LoginPage() {
         <p className="text-sm text-muted mt-4">
           New here? <Link href="/signup" className="text-brand font-semibold">Create an account</Link>
         </p>
-
-        <hr className="divider" style={{ margin: "20px 0" }} />
-        <p className="text-xs text-faint mb-2">Demo accounts (password: ChangeMe123!)</p>
-        <div className="row gap-2 wrap">
-          <button type="button" className="chip" onClick={() => fill("admin@example.com")}>Admin</button>
-          <button type="button" className="chip" onClick={() => fill("priya@freshmart.example")}>Vendor</button>
-        </div>
       </div>
     </main>
   );
