@@ -2,11 +2,20 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { db } from "../../lib/admin";
 import { requireAuth } from "../../lib/authz";
+import { notify } from "../../lib/notifications";
 import Razorpay from "razorpay";
 
 const Input = z.object({
   shippingAddressId: z.string(),
+  paymentMethod: z.enum(["online", "cod"]).default("cod"),
 });
+
+// Ported from backend/src/lib/pricing.ts — checkout.ts had these hardcoded
+// to 0 (dropped during the Firestore migration), which silently undercharged
+// every order by the flat shipping fee and 5% tax, and understated vendor
+// payouts (generatePayouts sums subOrder.total).
+const TAX_RATE = 0.05;
+const FLAT_SHIPPING = 49;
 
 /**
  * Replaces backend/src/modules/orders (checkout route) + lib/pricing.ts.
@@ -29,7 +38,7 @@ const Input = z.object({
 // process.env at runtime — same reasoning as razorpayWebhook.ts.
 export const checkout = onCall({ secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"] }, async (req) => {
   const auth = requireAuth(req);
-  const { shippingAddressId } = Input.parse(req.data);
+  const { shippingAddressId, paymentMethod } = Input.parse(req.data);
 
   const cartRef = db.doc(`carts/${auth.uid}`);
 
@@ -68,8 +77,8 @@ export const checkout = onCall({ secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECR
 
     for (const [vendorId, vendorItems] of byVendor) {
       const subtotal = vendorItems.reduce((s, i) => s + i.priceAtAdd * i.quantity, 0);
-      const shippingFee = 0; // TODO: port lib/pricing.ts shipping-fee rules
-      const tax = 0; // TODO: port lib/pricing.ts tax rules
+      const shippingFee = FLAT_SHIPPING;
+      const tax = Math.round(subtotal * TAX_RATE);
       const total = subtotal + shippingFee + tax;
       grandTotal += total;
 
@@ -77,10 +86,20 @@ export const checkout = onCall({ secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECR
       const subOrderData = {
         orderId: orderRef.id,
         vendorId,
+        // Both added for createReview's verified-purchase check
+        // (subOrders.where(buyerUid==).where(productIds array-contains=)) —
+        // neither existed before, so there was no way to prove a user
+        // bought a given product without a slow fan-out query.
+        buyerUid: auth.uid,
+        productIds: vendorItems.map((i) => i.productId),
         status: "placed",
         subtotal, shippingFee, tax, total,
         items: vendorItems.map((i) => ({
-          variantId: i.variantId, quantity: i.quantity, unitPrice: i.priceAtAdd,
+          // productId is kept alongside variantId so a later restock (see
+          // expirePendingOrders.ts) can address products/{productId}/variants/{variantId}
+          // directly, without needing a collection-group index just to find
+          // which product a variant belongs to.
+          productId: i.productId, variantId: i.variantId, quantity: i.quantity, unitPrice: i.priceAtAdd,
         })),
         payoutId: null as string | null,
         createdAt: new Date(),
@@ -95,7 +114,13 @@ export const checkout = onCall({ secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECR
     tx.set(orderRef, {
       userId: auth.uid,
       shippingAddressId,
-      paymentStatus: "pending",
+      paymentMethod,
+      // Cash on delivery never goes through the gateway, so there is
+      // nothing for the webhook to confirm — mark it paid-on-delivery
+      // up front rather than leaving it "pending" forever (a state that,
+      // before this fix, every order landed in regardless of the method
+      // the customer actually picked).
+      paymentStatus: paymentMethod === "cod" ? "cod_pending" : "pending",
       grandTotal,
       createdAt: new Date(),
     });
@@ -104,6 +129,19 @@ export const checkout = onCall({ secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECR
 
     return { orderId: orderRef.id, grandTotal };
   });
+
+  // Cash on delivery: nothing to collect online, so skip Razorpay entirely.
+  // (Previously this function always created a gateway order here, even for
+  // COD, which — once RAZORPAY_* secrets are required for deploy — would
+  // have made every COD checkout fail outright.)
+  if (paymentMethod === "cod") {
+    // No webhook will ever fire for a COD order (there's no gateway
+    // involved), so this is the only "order placed" notification a COD
+    // customer gets — unlike online payments, where razorpayWebhook.ts
+    // sends its own confirmation once payment actually clears.
+    await notify(auth.uid, "order_placed", "Order confirmed", "Your cash-on-delivery order has been placed.", { orderId });
+    return { orderId, paymentMethod: "cod" as const };
+  }
 
   // Phase 2: create the Razorpay order (outside the Firestore transaction).
   const razorpay = new Razorpay({
@@ -119,5 +157,12 @@ export const checkout = onCall({ secrets: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECR
   await db.doc(`orders/${orderId}`).update({ gatewayOrderId: gatewayOrder.id });
   await db.doc(`gatewayOrderIndex/${gatewayOrder.id}`).set({ orderId });
 
-  return { orderId, razorpayOrderId: gatewayOrder.id, amount: gatewayOrder.amount };
+  return {
+    orderId,
+    paymentMethod: "online" as const,
+    razorpayOrderId: gatewayOrder.id,
+    razorpayKeyId: process.env.RAZORPAY_KEY_ID!,
+    amount: gatewayOrder.amount,
+    currency: gatewayOrder.currency,
+  };
 });

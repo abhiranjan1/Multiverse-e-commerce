@@ -19,9 +19,17 @@ export const razorpayWebhook = onRequest(
   { secrets: ["RAZORPAY_WEBHOOK_SECRET"] },
   async (req, res) => {
   const signature = req.headers["x-razorpay-signature"] as string | undefined;
+  // Razorpay signs the exact raw bytes it sent, not a round-tripped
+  // JSON.stringify(req.body) — key order, number formatting, and unicode
+  // escaping in re-serialized JSON aren't guaranteed to match the original
+  // wire bytes, so the old code could reject genuinely valid webhook
+  // deliveries (leaving a paid order stuck at "pending" forever) depending
+  // on how Express/V8 happened to re-stringify that payload. Firebase
+  // Functions v2's onRequest (Express under the hood) exposes the raw body
+  // as a Buffer specifically for this kind of signature check.
   const expected = crypto
     .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET!)
-    .update(JSON.stringify(req.body))
+    .update(req.rawBody)
     .digest("hex");
 
   if (!signature || signature !== expected) {

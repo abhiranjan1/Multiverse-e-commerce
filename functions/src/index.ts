@@ -29,6 +29,7 @@ export { addCartItem, updateCartItem, removeCartItem } from "./modules/cart/cart
 
 export { checkout } from "./modules/orders/checkout";
 export { updateSubOrderStatus, createShipment } from "./modules/orders/manage";
+export { expirePendingOrders } from "./modules/orders/expirePendingOrders";
 
 export { generatePayouts, generatePayoutForVendor } from "./modules/payouts/generatePayouts";
 
@@ -39,6 +40,7 @@ export {
 } from "./modules/subscriptions/subscriptions";
 
 export { onReviewWrite } from "./modules/reviews/onReviewWrite";
+export { createReview } from "./modules/reviews/reviews";
 
 export { updateCategory, deleteCategory, moderateReview } from "./modules/admin/admin";
 

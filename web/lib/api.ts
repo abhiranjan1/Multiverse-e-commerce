@@ -181,13 +181,27 @@ async function routeApi<T>(path: string, options: Options = {}): Promise<T> {
     return orders as T;
   }
   if (rawPath === "/orders/checkout" && method === "POST") {
-    const result = await call<{ orderId: string; amount: number }>("checkout", { shippingAddressId: body.shippingAddressId });
+    const result = await call<{
+      orderId: string;
+      paymentMethod: "cod" | "online";
+      razorpayOrderId?: string;
+      razorpayKeyId?: string;
+      amount?: number;
+      currency?: string;
+    }>("checkout", { shippingAddressId: body.shippingAddressId, paymentMethod: body.paymentMethod });
     const orderSnap = await getDoc(doc(db, "orders", result.orderId));
     const subSnap = await getDocs(collection(db, "orders", result.orderId, "subOrders"));
     return {
       id: result.orderId,
       grandTotal: orderSnap.data()?.grandTotal ?? 0,
       subOrders: subSnap.docs.map((s) => ({ id: s.id })),
+      // Only present when paymentMethod was "online" — the checkout page
+      // uses these to open the Razorpay Checkout widget.
+      paymentMethod: result.paymentMethod,
+      razorpayOrderId: result.razorpayOrderId,
+      razorpayKeyId: result.razorpayKeyId,
+      razorpayAmount: result.amount,
+      razorpayCurrency: result.currency,
     } as T;
   }
   if (segs[0] === "orders" && segs[1] === "vendor" && segs[3] === "suborders" && method === "GET") {
@@ -247,24 +261,30 @@ async function routeApi<T>(path: string, options: Options = {}): Promise<T> {
   }
   if (rawPath === "/reviews" && method === "POST") {
     if (!user) throw new Error("Not signed in");
-    await addDoc(collection(db, "reviews"), { userId: user.id, productId: body.productId, rating: body.rating, text: body.text ?? null, createdAt: new Date() });
+    // Routed through the createReview callable (not a direct addDoc)
+    // so the verified-purchase and one-review-per-product checks can
+    // actually be enforced server-side — see functions/src/modules/reviews/reviews.ts.
+    await call("createReview", { productId: body.productId, rating: body.rating, text: body.text });
     return undefined as T;
   }
 
   // ---------------- admin dashboard ----------------
   if (rawPath === "/admin/dashboard" && method === "GET") {
-    const [vendorsAll, vendorsActive, ordersSnap, subsActive] = await Promise.all([
+    const [vendorsAll, vendorsActive, ordersSnap, subsActiveSnap, plansSnap] = await Promise.all([
       getCountFromServer(collection(db, "vendors")),
       getCountFromServer(query(collection(db, "vendors"), where("status", "in", ["approved", "active"]))),
       getDocs(collection(db, "orders")),
-      getCountFromServer(query(collectionGroup(db, "subscription"), where("status", "==", "active"))),
+      getDocs(query(collectionGroup(db, "subscription"), where("status", "==", "active"))),
+      getDocs(collection(db, "subscriptionPlans")),
     ]);
     const gmv = ordersSnap.docs.reduce((s, d) => s + (d.data().grandTotal ?? 0), 0);
+    const planPrices = new Map(plansSnap.docs.map((d) => [d.id, d.data().price ?? 0]));
+    const mrr = subsActiveSnap.docs.reduce((s, d) => s + (planPrices.get(d.data().planId) ?? 0), 0);
     return {
       gmv, totalOrders: ordersSnap.size,
       activeVendors: vendorsActive.data().count, totalVendors: vendorsAll.data().count,
-      activeSubscriptions: subsActive.data().count,
-      mrr: 0, // TODO: sum subscriptionPlans.price across active subscriptions (needs a join — fine as a follow-up)
+      activeSubscriptions: subsActiveSnap.size,
+      mrr,
     } as T;
   }
 

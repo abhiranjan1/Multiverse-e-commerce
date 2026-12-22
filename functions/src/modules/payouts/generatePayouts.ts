@@ -16,7 +16,7 @@ async function runPayoutGeneration(query: Query<DocumentData>) {
   const snap = await query.get();
   if (snap.empty) return { vendorsPaid: 0 };
 
-  const byVendor = new Map<string, { id: string; orderId: string; total: number; commissionPercent: number }[]>();
+  const byVendor = new Map<string, { id: string; orderId: string; subtotal: number; commissionPercent: number }[]>();
 
   for (const doc of snap.docs) {
     const data = doc.data();
@@ -26,13 +26,19 @@ async function runPayoutGeneration(query: Query<DocumentData>) {
     const planSnap = planId ? await db.doc(`subscriptionPlans/${planId}`).get() : null;
     const commissionPercent = planSnap?.data()?.commissionPercent ?? 10; // default fallback commission
     const list = byVendor.get(vendorId) ?? [];
-    list.push({ id: doc.id, orderId: data.orderId, total: data.total as number, commissionPercent });
+    // Pay out on `subtotal` (the vendor's actual product revenue), never
+    // `total` (subtotal + the platform's flat shipping fee + government
+    // tax) — `total` includes money that was never the vendor's to begin
+    // with, so taking a commission off it and remitting the rest would
+    // both underpay the vendor and leak the tax/shipping portions into
+    // their payout.
+    list.push({ id: doc.id, orderId: data.orderId, subtotal: data.subtotal as number, commissionPercent });
     byVendor.set(vendorId, list);
   }
 
   for (const [vendorId, subOrders] of byVendor) {
-    const gross = subOrders.reduce((s, o) => s + o.total, 0);
-    const commission = subOrders.reduce((s, o) => s + o.total * (o.commissionPercent / 100), 0);
+    const gross = subOrders.reduce((s, o) => s + o.subtotal, 0);
+    const commission = subOrders.reduce((s, o) => s + o.subtotal * (o.commissionPercent / 100), 0);
     const net = gross - commission;
 
     const payoutRef = db.collection("payouts").doc();

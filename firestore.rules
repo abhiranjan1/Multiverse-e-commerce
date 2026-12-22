@@ -137,7 +137,13 @@ service cloud.firestore {
     // ---- reviews ----
     match /reviews/{reviewId} {
       allow read: if true;
-      allow create: if isSignedIn() && request.resource.data.userId == uid();
+      // Creation only happens through the createReview callable now (Admin
+      // SDK, which bypasses these rules entirely) so it can enforce
+      // verified-purchase + one-review-per-product server-side — checks a
+      // security rule can't easily make, and that a client-side `create`
+      // rule can never stop a dishonest client from skipping. See
+      // functions/src/modules/reviews/reviews.ts.
+      allow create: if false;
       allow update, delete: if isSignedIn() && resource.data.userId == uid() || isAdmin();
     }
 
