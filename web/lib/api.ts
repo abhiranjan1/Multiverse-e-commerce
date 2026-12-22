@@ -89,8 +89,12 @@ async function routeApi<T>(path: string, options: Options = {}): Promise<T> {
   if (rawPath === "/auth/signup" && method === "POST") {
     const cred = await createUserWithEmailAndPassword(fbAuth, body.email, body.password);
     await updateProfile(cred.user, { displayName: body.name });
-    // onUserCreate (a *beforeUserCreated* blocking trigger) already set the
-    // 'customer' claim and the users/{uid} doc before this promise resolved.
+    // onUserCreate (a v1 auth.user().onCreate trigger, not a blocking
+    // function — see its own comment for why) sets the 'customer' claim and
+    // the users/{uid} doc asynchronously, shortly after this promise
+    // resolves, not before. claimsFor()'s role fallback below already
+    // defaults to "customer" — this trigger's own result — so reading
+    // claims before the trigger lands still gets the right value.
     await setDoc(doc(db, "users", cred.user.uid), { name: body.name, phone: body.phone ?? null }, { merge: true });
     const { token, role } = await claimsFor(cred.user.uid);
     const sessionUser: SessionUser = { id: cred.user.uid, name: body.name, email: body.email, role };
