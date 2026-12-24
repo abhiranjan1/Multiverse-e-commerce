@@ -15,7 +15,7 @@ const CreateProduct = z.object({
 });
 
 export const createProduct = onCall(async (req) => {
-  requireVendorAccess(req, req.data?.vendorId);
+  await requireVendorAccess(req, req.data?.vendorId);
   const input = CreateProduct.parse(req.data);
   const ref = await db.collection("products").add({
     ...input,
@@ -41,7 +41,7 @@ export const updateProduct = onCall(async (req) => {
   const ref = db.doc(`products/${productId}`);
   const snap = await ref.get();
   if (!snap.exists) throw new HttpsError("not-found", "Product not found.");
-  requireVendorAccess(req, snap.data()!.vendorId);
+  await requireVendorAccess(req, snap.data()!.vendorId);
   await ref.update(patch);
   return { ok: true };
 });
@@ -51,7 +51,7 @@ export const deleteProduct = onCall(async (req) => {
   const ref = db.doc(`products/${productId}`);
   const snap = await ref.get();
   if (!snap.exists) throw new HttpsError("not-found", "Product not found.");
-  const auth = requireVendorAccess(req, snap.data()!.vendorId);
+  const auth = await requireVendorAccess(req, snap.data()!.vendorId);
   await ref.delete();
   await auditLog(auth.uid, "product.delete", "Product", productId);
   return { ok: true };
@@ -78,7 +78,7 @@ export const createVariant = onCall(async (req) => {
   const productRef = db.doc(`products/${input.productId}`);
   const productSnap = await productRef.get();
   if (!productSnap.exists) throw new HttpsError("not-found", "Product not found.");
-  requireVendorAccess(req, productSnap.data()!.vendorId);
+  await requireVendorAccess(req, productSnap.data()!.vendorId);
 
   const skuRef = db.doc(`skuIndex/${input.sku}`);
   const variantRef = productRef.collection("variants").doc();
@@ -113,7 +113,7 @@ export const updateVariant = onCall(async (req) => {
   const { productId, variantId, ...patch } = UpdateVariant.parse(req.data);
   const productSnap = await db.doc(`products/${productId}`).get();
   if (!productSnap.exists) throw new HttpsError("not-found", "Product not found.");
-  requireVendorAccess(req, productSnap.data()!.vendorId);
+  await requireVendorAccess(req, productSnap.data()!.vendorId);
   await db.doc(`products/${productId}/variants/${variantId}`).update(patch);
   return { ok: true };
 });

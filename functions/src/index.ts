@@ -15,6 +15,7 @@ setGlobalOptions({ region: "asia-south1" });
 export { onUserCreate } from "./auth/onUserCreate";
 
 export { approveVendor } from "./modules/vendors/approve";
+export { inviteVendorStaff, removeVendorStaff, listVendorStaff } from "./modules/vendors/staff";
 
 export {
   createProduct,

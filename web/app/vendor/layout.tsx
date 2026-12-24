@@ -7,6 +7,7 @@ const VENDOR_ITEMS = [
   { href: "/vendor/orders", label: "Orders", icon: Icons.clipboard },
   { href: "/vendor/payouts", label: "Payouts", icon: Icons.wallet },
   { href: "/vendor/subscription", label: "Subscription", icon: Icons.star },
+  { href: "/vendor/team", label: "Team", icon: Icons.users },
 ];
 
 export default function VendorLayout({ children }: { children: React.ReactNode }) {

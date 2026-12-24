@@ -53,8 +53,18 @@ export const createReview = onCall(async (req) => {
     throw new HttpsError("already-exists", "You've already reviewed this product.");
   }
 
+  // Denormalized at write time (Admin SDK, so it can read users/{uid}
+  // regardless of firestore.rules) rather than joined when reviews are
+  // listed — reviews are public (anyone can read them, even signed out),
+  // but users/{uid} is locked to the owner/admin only (it holds email/
+  // phone), so a client-side join against it would fail with
+  // permission-denied for every review not written by the current viewer.
+  const userSnap = await db.doc(`users/${auth.uid}`).get();
+  const userName = userSnap.data()?.name ?? auth.token.name ?? "Anonymous";
+
   const ref = await db.collection("reviews").add({
     userId: auth.uid,
+    userName,
     productId,
     rating,
     text: text ?? null,

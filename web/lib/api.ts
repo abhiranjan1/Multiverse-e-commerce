@@ -106,6 +106,19 @@ async function routeApi<T>(path: string, options: Options = {}): Promise<T> {
     const snap = await getDocs(collection(db, "categories"));
     return snap.docs.map((d) => ({ id: d.id, ...d.data() })) as T;
   }
+  // createCategory/updateCategory/deleteCategory have existed since the
+  // Firestore migration, but no page ever called them — there was no
+  // /admin/categories UI at all (see web/app/admin/categories/page.tsx).
+  if (rawPath === "/admin/categories" && method === "POST") {
+    const res = await call<{ categoryId: string }>("createCategory", { name: body.name, parentId: body.parentId || undefined });
+    return { id: res.categoryId } as T;
+  }
+  if (segs[0] === "admin" && segs[1] === "categories" && segs.length === 3 && method === "PATCH") {
+    return call<T>("updateCategory", { categoryId: segs[2], name: body.name, parentId: body.parentId });
+  }
+  if (segs[0] === "admin" && segs[1] === "categories" && segs.length === 3 && method === "DELETE") {
+    return call<T>("deleteCategory", { categoryId: segs[2] });
+  }
 
   // ---------------- products ----------------
   if (rawPath === "/products" && method === "GET") {
@@ -220,10 +233,25 @@ async function routeApi<T>(path: string, options: Options = {}): Promise<T> {
   // ---------------- vendors ----------------
   if (rawPath === "/vendors" && method === "GET") {
     const clauses = [] as any[];
-    if (params.get("status")) clauses.push(where("status", "==", params.get("status")));
+    // approveVendor's "approve" decision is the only thing that ever makes
+    // a vendor live, and it writes status "approved" — "active" is a valid
+    // value in its decision enum too, but nothing in the app ever sends it,
+    // so a vendor doc's status never actually becomes "active". Callers
+    // (e.g. the admin payouts page's vendor picker) that ask for
+    // status=active would always get an empty list back with a literal
+    // equality filter; treating "active" as shorthand for "currently live"
+    // here matches how the admin dashboard query already reads both values.
+    const statusParam = params.get("status");
+    if (statusParam === "active") clauses.push(where("status", "in", ["approved", "active"]));
+    else if (statusParam) clauses.push(where("status", "==", statusParam));
     if (params.get("ownerUserId")) clauses.push(where("ownerUid", "==", params.get("ownerUserId")));
     const snap = await getDocs(query(collection(db, "vendors"), ...clauses));
     return snap.docs.map((d) => ({ id: d.id, ...d.data() })) as T;
+  }
+  if (segs[0] === "vendors" && segs.length === 2 && method === "GET") {
+    const snap = await getDoc(doc(db, "vendors", segs[1]));
+    if (!snap.exists()) throw new Error("Vendor not found");
+    return { id: snap.id, ...snap.data() } as T;
   }
   if (rawPath === "/vendors/register" && method === "POST") {
     if (!user) throw new Error("Not signed in");
@@ -232,6 +260,15 @@ async function routeApi<T>(path: string, options: Options = {}): Promise<T> {
       status: "pending", kycDocsUrl: null, staffUids: [user.id], createdAt: new Date(),
     });
     return { ok: true } as T;
+  }
+  if (segs[0] === "vendors" && segs.length === 3 && segs[2] === "staff" && method === "GET") {
+    return call<T>("listVendorStaff", { vendorId: segs[1] });
+  }
+  if (segs[0] === "vendors" && segs.length === 3 && segs[2] === "staff" && method === "POST") {
+    return call<T>("inviteVendorStaff", { vendorId: segs[1], email: body.email });
+  }
+  if (segs[0] === "vendors" && segs.length === 4 && segs[2] === "staff" && method === "DELETE") {
+    return call<T>("removeVendorStaff", { vendorId: segs[1], uid: segs[3] });
   }
   if (segs[0] === "vendors" && segs.length === 3 && method === "POST") {
     const decisionMap: Record<string, string> = { approve: "approved", reject: "rejected", suspend: "suspended" };
@@ -261,7 +298,17 @@ async function routeApi<T>(path: string, options: Options = {}): Promise<T> {
   if (rawPath === "/reviews" && method === "GET") {
     const productId = params.get("productId");
     const snap = await getDocs(query(collection(db, "reviews"), where("productId", "==", productId), orderBy("createdAt", "desc")));
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() })) as T;
+    // web/app/product/[id]/page.tsx renders r.user.name for every review.
+    // The reviewer's display name is denormalized onto the review doc
+    // itself at creation time (see createReview) rather than joined here —
+    // firestore.rules locks users/{uid} reads to the owner/admin only (it
+    // holds email/phone), so a client-side join against that collection
+    // would fail with permission-denied for every review not written by
+    // the signed-in viewer, even though reviews themselves are public.
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return { id: d.id, ...data, user: { name: data.userName ?? "Anonymous" } };
+    }) as T;
   }
   if (rawPath === "/reviews" && method === "POST") {
     if (!user) throw new Error("Not signed in");

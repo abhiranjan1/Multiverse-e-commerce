@@ -46,7 +46,19 @@ service cloud.firestore {
       // have an admin's later approval silently hand that user vendor
       // access they never applied for.
       allow create: if isSignedIn() && request.resource.data.ownerUid == uid();
-      allow update: if isAdmin() || isVendorStaffOf(vendorId);
+      // Admin-only. `isVendorStaffOf(vendorId)` used to be allowed here too,
+      // with no field restriction — but every real mutation to this doc
+      // (approveVendor, inviteVendorStaff, removeVendorStaff) already goes
+      // through a Cloud Function on the Admin SDK, which bypasses this rule
+      // entirely, and grepping web/ confirms no page ever calls updateDoc
+      // on `vendors` directly. So that clause only ever gave a vendor_owner/
+      // vendor_staff a way to write straight to their own doc's `status`
+      // field from the client — self-approving a still-pending application,
+      // or simply writing "approved" back over a suspension the moment an
+      // admin applied it, with no Cloud Function or review in the loop at
+      // all. (authz.ts's requireVendorAccess only re-checks `status` on the
+      // Cloud Functions path, so it couldn't have caught this either.)
+      allow update: if isAdmin();
       allow delete: if isAdmin();
 
       match /subscription/{doc=**} {
@@ -149,7 +161,20 @@ service cloud.firestore {
 
     // ---- carts ----
     match /carts/{userId} {
-      allow read, write: if isSignedIn() && uid() == userId;
+      // Read-only from the client. Every mutation goes through the
+      // addCartItem/updateCartItem/removeCartItem callables (Admin SDK,
+      // which bypasses these rules), because they're the only place that
+      // resolves priceAtAdd and vendorId from the real product/variant
+      // docs. checkout.ts trusts those two fields on each cart item
+      // verbatim to compute order totals and to decide which vendor's
+      // subOrder (and later payout) an item's revenue belongs to — a raw
+      // client write here (allowed under the old `allow write: if
+      // isSignedIn() && uid() == userId` rule, even though the app's own
+      // code never exercised it) could set priceAtAdd to anything, or
+      // claim another vendor's vendorId, completely bypassing the
+      // server-side trust boundary cart.ts's own comments describe.
+      allow read: if isSignedIn() && uid() == userId;
+      allow write: if false;
     }
   }
 }

@@ -3,6 +3,7 @@ import { onCall } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { db } from "../../lib/admin";
 import { requireRole } from "../../lib/authz";
+import { notify } from "../../lib/notifications";
 import type { Query, DocumentData } from "firebase-admin/firestore";
 
 /**
@@ -58,6 +59,22 @@ async function runPayoutGeneration(query: Query<DocumentData>) {
       }
     }
     await batch.commit();
+
+    // The notifications page has carried a "payout_processed" icon since
+    // the Firestore migration, but nothing ever sent one — a vendor had no
+    // way to learn a payout had landed short of checking the payouts page
+    // themselves. generatePayouts runs weekly on a schedule they aren't
+    // watching, so this is the only prompt they'd get.
+    const vendorSnap = await db.doc(`vendors/${vendorId}`).get();
+    if (vendorSnap.exists) {
+      await notify(
+        vendorSnap.data()!.ownerUid,
+        "payout_processed",
+        "Payout processed",
+        `A payout of ${net.toFixed(2)} has been generated for ${subOrders.length} delivered order(s).`,
+        { payoutId: payoutRef.id, net }
+      );
+    }
   }
 
   return { vendorsPaid: byVendor.size };

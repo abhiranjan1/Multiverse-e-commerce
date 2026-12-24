@@ -74,7 +74,16 @@ export default function VendorSubscriptionPage() {
 
       <div className="grid-products mt-4">
         {plans.map((plan) => {
-          const isCurrent = !!current && current.plan.id === plan.id && current.subscription.status === "active";
+          // Checking for subscription.status === "active" here meant this
+          // never lit up after a normal subscribe flow: assignSubscriptionPlan
+          // always writes status "trial" (nothing in the app ever promotes
+          // a subscription to "active" except an admin's explicit
+          // setSubscriptionActive call) — so every plan kept showing
+          // "Choose plan" even for the one the vendor just subscribed to.
+          // Plan identity (which plan this is) and billing status (trial/
+          // active/past_due, already shown via the StatusBadge above) are
+          // two different things; only the former should decide this.
+          const isCurrent = !!current && current.plan.id === plan.id;
           return (
             <div key={plan.id} className={`card card-pad-lg stack gap-3 ${isCurrent ? "" : "card-hover"}`} style={isCurrent ? { borderColor: "var(--brand-400)", boxShadow: "var(--shadow-glow)" } : undefined}>
               <div className="row justify-between items-start">

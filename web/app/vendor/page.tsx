@@ -99,6 +99,7 @@ export default function VendorPanel() {
     { href: "/vendor/orders", label: "Orders", desc: "Track and fulfill incoming orders", icon: "📦" },
     { href: "/vendor/payouts", label: "Payouts", desc: "View your earnings history", icon: "💰" },
     { href: "/vendor/subscription", label: "Subscription", desc: "Manage your plan and billing", icon: "⭐" },
+    { href: "/vendor/team", label: "Team", desc: "Invite staff to help run your store", icon: "👥" },
   ];
 
   return (

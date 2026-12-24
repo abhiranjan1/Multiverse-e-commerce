@@ -4,6 +4,7 @@ import { Icons } from "../../components/SidebarIcons";
 const ADMIN_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: Icons.dashboard },
   { href: "/admin/vendors", label: "Vendor approvals", icon: Icons.store },
+  { href: "/admin/categories", label: "Categories", icon: Icons.box },
   { href: "/admin/subscriptions", label: "Clients & subscriptions", icon: Icons.clipboard },
   { href: "/admin/payouts", label: "Payouts", icon: Icons.wallet },
 ];

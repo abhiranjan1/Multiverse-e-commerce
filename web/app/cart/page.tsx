@@ -21,12 +21,21 @@ interface CartResponse {
 interface ProductLite {
   id: string;
   title: string;
-  vendor?: { storeName: string };
+}
+interface VendorLite {
+  id: string;
+  storeName: string;
 }
 
 export default function CartPage() {
   const [cart, setCart] = useState<CartResponse | null>(null);
   const [productInfo, setProductInfo] = useState<Record<string, ProductLite>>({});
+  // Keyed by vendorId directly (the byVendor map's own key), not looked up
+  // through a product's own doc — /products/:id never returns a nested
+  // `vendor` field, so the old `productInfo[...]?.vendor?.storeName` was
+  // always undefined and every section here silently fell back to the
+  // literal string "vendor" instead of the real store name.
+  const [vendorInfo, setVendorInfo] = useState<Record<string, VendorLite>>({});
   const [busyVariant, setBusyVariant] = useState<string | null>(null);
   const router = useRouter();
 
@@ -38,6 +47,11 @@ export default function CartPage() {
       allIds.forEach((pid) => {
         if (!productInfo[pid]) {
           api<ProductLite>(`/products/${pid}`).then((p) => setProductInfo((prev) => ({ ...prev, [pid]: p }))).catch(() => {});
+        }
+      });
+      Object.keys(c.byVendor).forEach((vendorId) => {
+        if (!vendorInfo[vendorId]) {
+          api<VendorLite>(`/vendors/${vendorId}`).then((v) => setVendorInfo((prev) => ({ ...prev, [vendorId]: v }))).catch(() => {});
         }
       });
     });
@@ -77,7 +91,7 @@ export default function CartPage() {
           {vendorIds.map((vendorId) => (
             <section key={vendorId} className="card card-pad">
               <p className="text-xs text-muted font-semibold mb-3" style={{ textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                Sold by {cart.byVendor[vendorId][0] ? productInfo[cart.byVendor[vendorId][0].productId]?.vendor?.storeName ?? "vendor" : "vendor"}
+                Sold by {vendorInfo[vendorId]?.storeName ?? "vendor"}
               </p>
               <div className="stack gap-3">
                 {cart.byVendor[vendorId].map((item) => {

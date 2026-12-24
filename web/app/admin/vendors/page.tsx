@@ -13,7 +13,15 @@ interface Vendor {
   createdAt: string;
 }
 
-const FILTERS = ["pending", "active", "suspended", "rejected", ""];
+// approveVendor's "approve" action (the only path that ever sets a vendor
+// live) writes status "approved", not "active" — "active" is a valid value
+// in approveVendor's own decision enum, but nothing in this UI (or anywhere
+// else) ever sends it, so a vendor can never actually reach status
+// "active" through the app. The filter chips and the status checks below
+// used to say "active" here, which meant the "Active" filter always came
+// back empty and the Suspend button could never appear after approving a
+// vendor — both silently dead once a vendor made it past "pending".
+const FILTERS = ["pending", "approved", "suspended", "rejected", ""];
 
 export default function AdminVendorsPage() {
   const [vendors, setVendors] = useState<Vendor[] | null>(null);
@@ -76,7 +84,7 @@ export default function AdminVendorsPage() {
                     </button>
                   </>
                 )}
-                {v.status === "active" && (
+                {(v.status === "approved" || v.status === "active") && (
                   <button className="btn btn-secondary btn-sm" disabled={busy === v.id} onClick={() => act(v.id, "suspend")}>
                     Suspend
                   </button>

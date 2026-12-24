@@ -25,7 +25,7 @@ export const updateSubOrderStatus = onCall(async (req) => {
   const subOrderSnap = await subOrderRef.get();
   if (!subOrderSnap.exists) throw new HttpsError("not-found", "Sub-order not found.");
   const subOrder = subOrderSnap.data()!;
-  requireVendorAccess(req, subOrder.vendorId);
+  await requireVendorAccess(req, subOrder.vendorId);
 
   const patch: Record<string, unknown> = { status };
   if (trackingNumber) patch.trackingNumber = trackingNumber;
@@ -58,7 +58,7 @@ export const createShipment = onCall(async (req) => {
   const subOrderRef = db.doc(`orders/${orderId}/subOrders/${subOrderId}`);
   const subOrderSnap = await subOrderRef.get();
   if (!subOrderSnap.exists) throw new HttpsError("not-found", "Sub-order not found.");
-  requireVendorAccess(req, subOrderSnap.data()!.vendorId);
+  await requireVendorAccess(req, subOrderSnap.data()!.vendorId);
 
   const shipment = { courier, trackingNumber, labelUrl: null, status: "created", createdAt: new Date() };
   const batch = db.batch();

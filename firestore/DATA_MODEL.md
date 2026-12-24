@@ -143,6 +143,10 @@ createdAt: Timestamp
 ### `reviews/{reviewId}`
 ```
 userId: string
+userName: string          // denormalized at write time (createReview) so the
+                          // product page can show who wrote each review
+                          // without a client-side join against users/{uid},
+                          // which firestore.rules locks to owner/admin only
 productId?: string
 rating: number
 text?: string

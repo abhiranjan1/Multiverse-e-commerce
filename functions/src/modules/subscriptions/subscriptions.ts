@@ -10,7 +10,7 @@ import { notify, auditLog } from "../../lib/notifications";
 const AssignPlan = z.object({ vendorId: z.string(), planId: z.string() });
 
 export const assignSubscriptionPlan = onCall(async (req) => {
-  const auth = requireVendorAccess(req, req.data?.vendorId);
+  const auth = await requireVendorAccess(req, req.data?.vendorId);
   const { vendorId, planId } = AssignPlan.parse(req.data);
 
   const nextBillingDate = new Date();
